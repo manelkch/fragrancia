@@ -1,0 +1,165 @@
+openapi: 3.1.0
+info:
+  title: Fragrancia - Service Paiement
+  version: 1.0.0
+  description: >
+    Paie les commandes. Appelé uniquement par le service Commandes.
+    Montants en centimes. Paiement refusé au-delà de 50 000 centimes (500 euros).
+    Accès réservé aux rôles admin et service_account : les autres rôles reçoivent 403.
+
+servers:
+  - url: http://localhost:8004
+
+security:
+  - bearerAuth: []
+
+paths:
+  /v1/payments:
+    post:
+      summary: Payer une commande
+      operationId: createPayment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentRequest"
+      responses:
+        "201":
+          description: Paiement créé, avec le statut AUTHORIZED ou REFUSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "200":
+          description: Un paiement existait déjà pour cette commande, il est renvoyé sans être rejoué
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          description: Données invalides (champ manquant, montant négatif...)
+    
+  /v1/payments/{order_id}:
+    get:
+      summary: Accéder au paiement de la commande order_id
+      operationId: getPayment
+      parameters:
+        - name: order_id
+          in: path        
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Renvoie les informations du paiement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  
+  /v1/payments/{order_id}/refund:
+    post:
+      summary: Rembourse le paiement de la commande order_id
+      operationId: refundPayment
+      parameters:
+        - name: order_id
+          in: path        
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Renvoie les informations du paiement mis à jour (REFUNDED) après remboursement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        
+
+components:
+  schemas:
+    PaymentRequest:
+      type: object
+      required: [order_id, amount_cents]
+      properties:
+        order_id:
+          type: integer
+          minimum: 1
+        amount_cents:
+          type: integer
+          minimum: 1
+
+    Payment:
+      type: object
+      required: [id, order_id, amount_cents, status, created_at]
+      properties:
+        id:
+          type: integer
+        order_id:
+          type: integer
+        amount_cents:
+          type: integer
+        status:
+          type: string
+          enum: [AUTHORIZED, REFUSED, REFUNDED]
+        created_at:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+
+  responses:
+    Unauthorized:
+      description: Jeton absent ou invalide
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Le rôle ne permet pas cette action
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    
+    NotFound:
+      description: Aucun paiement pour cette commande
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    
+    Conflict:
+      description: Le paiement existe, mais n'est pas AUTHORIZED (déjà REFUNDED, ou REFUSED)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
