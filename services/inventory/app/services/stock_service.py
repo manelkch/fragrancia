@@ -1,0 +1,24 @@
+from app.db import get_connection
+from app.exceptions import StockNotFound, WarehouseNotFound
+from app.repositories import stock_repository as repo
+from app.repositories import warehouse_repository as wh_repo
+
+
+def get_stock(product_id: int) -> dict:
+    with get_connection() as conn:
+        stock = repo.find_by_product_id(conn, product_id)
+    if stock is None:
+        raise StockNotFound(product_id)
+    return stock
+
+
+def update_stock(product_id: int, warehouse_id: int, quantity: int) -> tuple[dict, bool]:
+    with get_connection() as conn:
+        with conn.transaction():
+            warehouse = wh_repo.exists(conn, warehouse_id)
+            if warehouse is False:
+                raise WarehouseNotFound(warehouse_id)
+            stock = repo.find_by_product_id(conn, product_id)
+            if stock is not None:
+                return (repo.update(conn, product_id, warehouse_id, quantity), False)
+            return (repo.insert(conn, product_id, warehouse_id, quantity), True)
