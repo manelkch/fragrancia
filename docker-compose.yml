@@ -1,6 +1,13 @@
 # Socle d'infrastructure Fragrancia. Les microservices seront ajoutés au fil du projet.
 name: fragrancia
 
+# Connexion PostgreSQL commune aux services du volet 3 (valeurs lues dans .env, jamais écrites ici).
+x-postgres-env: &postgres-env
+  POSTGRES_HOST: postgres
+  POSTGRES_DB: ${POSTGRES_DB}
+  POSTGRES_USER: ${POSTGRES_USER}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
 services:
   postgres:
     image: postgres:16
@@ -66,6 +73,80 @@ services:
     ports: ["9000:9000", "9001:9001"]
     volumes:
       - minio-data:/data
+
+  # ---------------- Volet 3 : microservices et gateway ----------------
+  # Seule la gateway est publiée (8080). Les services ne sont joignables que dans le réseau Docker.
+  # Chaque service ne reçoit que les variables dont il a besoin (moindre privilège, pas d'env_file commun).
+
+  auth:
+    build: { context: ./services, dockerfile: auth/Dockerfile }
+    container_name: fragrancia-auth
+    environment:
+      <<: *postgres-env
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  catalog:
+    build: { context: ./services, dockerfile: catalog/Dockerfile }
+    container_name: fragrancia-catalog
+    environment:
+      MONGO_HOST: mongo
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+      INVENTORY_URL: http://inventory:8000
+    depends_on: [mongo]
+    restart: unless-stopped
+
+  inventory:
+    build: { context: ./services, dockerfile: inventory/Dockerfile }
+    container_name: fragrancia-inventory
+    environment:
+      <<: *postgres-env
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  payments:
+    build: { context: ./services, dockerfile: payments/Dockerfile }
+    container_name: fragrancia-payments
+    environment:
+      <<: *postgres-env
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  orders:
+    build: { context: ./services, dockerfile: orders/Dockerfile }
+    container_name: fragrancia-orders
+    environment:
+      <<: *postgres-env
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+      AUTH_URL: http://auth:8000
+      CATALOG_URL: http://catalog:8000
+      INVENTORY_URL: http://inventory:8000
+      PAYMENTS_URL: http://payments:8000
+      SERVICE_ACCOUNT_PASSWORD: ${SERVICE_ACCOUNT_PASSWORD:-${DEMO_PASSWORD}}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  gateway:
+    image: traefik:v3.3
+    container_name: fragrancia-gateway
+    command: ["--configFile=/etc/traefik/traefik.yml"]
+    ports:
+      - "8080:80"     # point d'entrée unique des API
+      - "8081:8080"   # tableau de bord Traefik (local)
+    volumes:
+      - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
+    depends_on: [auth, catalog, inventory, payments, orders]
+    restart: unless-stopped
 
 volumes:
   pg-data:

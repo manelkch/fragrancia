@@ -2,6 +2,34 @@
 
 ## Volet 3 : microservices et API
 
+### Tout démarrer (Docker)
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+bash data/generator/load.sh
+```
+
+1. Copier le modèle `.env.example` en `.env`, puis remplir les valeurs.
+2. Démarrer tout : bases, Kafka, MinIO, les 5 services et la gateway.
+3. La première fois seulement : charger les données générées (script du volet 1).
+
+- **Gateway (point d'entrée unique) : http://localhost:8080** — tableau de bord Traefik : http://localhost:8081
+- Se connecter : `POST http://localhost:8080/v1/auth/login` avec `{"email": "admin@fragrancia.test", "password": "<DEMO_PASSWORD>"}`,
+  puis envoyer `Authorization: Bearer <access_token>` à chaque appel.
+- La gateway vérifie le jeton (auprès du service Auth), limite les appels (20/s par IP ; login : 5/min) et
+  oriente vers le bon service. Les services ne sont pas publiés : on ne les joint que par la gateway.
+
+| Chemin (via la gateway) | Service |
+|---|---|
+| `/v1/auth/*`, `/v1/admin/*` | Auth |
+| `/v1/orders` | Commandes |
+| `/v1/warehouses`, `/v1/inventory/*` | Stock |
+| `/v1/payments/*` | Paiement |
+| `/v1/graphql` | Catalogue (GraphQL) |
+
+### Développer un service en local (sans Docker)
+
 | Service | Port | Contrat | Base | Lancer | Tester |
 |---|---|---|---|---|---|
 | Paiement | 8004 | `contracts/payments.yaml` | PostgreSQL, schéma `payments` | `cd services/payments && uvicorn app.main:app --reload --port 8004` | `cd services/payments && python -m pytest -v` |

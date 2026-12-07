@@ -1,0 +1,82 @@
+# Routes, contrôles et services de la gateway (rechargé à chaud quand le fichier change).
+#
+# Chaque requête :  limite d'appels -> vérification du JWT (auprès du service Auth) -> service.
+# Les services revérifient le jeton et les rôles eux-mêmes (défense en profondeur).
+# Non exposé volontairement : /v1/reservations (appel interne Commandes -> Stock), /health (réseau interne).
+
+http:
+  routers:
+    login:
+      # Seule route publique. Limite très basse contre les essais de mots de passe en série.
+      rule: "Path(`/v1/auth/login`)"
+      priority: 100
+      entryPoints: [web]
+      middlewares: [login-rate-limit]
+      service: auth
+
+    auth:
+      rule: "PathPrefix(`/v1/auth`) || PathPrefix(`/v1/admin`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt]
+      service: auth
+
+    orders:
+      rule: "PathPrefix(`/v1/orders`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt]
+      service: orders
+
+    inventory:
+      rule: "PathPrefix(`/v1/warehouses`) || PathPrefix(`/v1/inventory`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt]
+      service: inventory
+
+    payments:
+      rule: "PathPrefix(`/v1/payments`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt]
+      service: payments
+
+    catalog:
+      rule: "Path(`/v1/graphql`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt]
+      service: catalog
+
+  middlewares:
+    jwt:
+      # Traefik transmet l'en-tête Authorization à Auth : 200 = on laisse passer, 401 = refus renvoyé au client.
+      forwardAuth:
+        address: "http://auth:8000/v1/auth/verify"
+
+    rate-limit:
+      # Par adresse IP : 20 requêtes/s en moyenne, pointes jusqu'à 40. Au-delà : 429 Too Many Requests.
+      rateLimit:
+        average: 20
+        period: 1s
+        burst: 40
+
+    login-rate-limit:
+      # Par adresse IP : 5 tentatives de connexion par minute.
+      rateLimit:
+        average: 5
+        period: 1m
+        burst: 5
+
+  services:
+    auth:
+      loadBalancer:
+        servers: [{ url: "http://auth:8000" }]
+    orders:
+      loadBalancer:
+        servers: [{ url: "http://orders:8000" }]
+    inventory:
+      loadBalancer:
+        servers: [{ url: "http://inventory:8000" }]
+    payments:
+      loadBalancer:
+        servers: [{ url: "http://payments:8000" }]
+    catalog:
+      loadBalancer:
+        servers: [{ url: "http://catalog:8000" }]
