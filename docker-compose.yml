@@ -72,7 +72,7 @@ services:
       KAFKA_NUM_PARTITIONS: 3
 
   minio:
-    image: minio/minio
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
     container_name: fragrancia-minio
     command: server /data --console-address ":9001"
     env_file: .env
@@ -83,17 +83,39 @@ services:
   # ---------------- Volet 2 : data lake (MinIO + Delta + Spark) ----------------
   # Crée les 4 zones du lake (un bucket par zone). Le raw est versionné : un fichier écrasé reste récupérable.
   minio-init:
-    image: minio/mc
+    image: python:3.12-slim
     container_name: fragrancia-minio-init
-    env_file: .env
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
     depends_on: [minio]
     restart: "no"
-    entrypoint: ["/bin/sh", "-c"]
     command:
+      - sh
+      - -c
       - |
-        until mc alias set lake http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do sleep 2; done
-        for b in raw staging curated consumption; do mc mb --ignore-existing "lake/$$b"; done
-        mc version enable lake/raw
+        pip install -q boto3 && python - <<'PY'
+        import os, time
+        import boto3
+        from botocore.config import Config
+        s3 = boto3.client("s3", endpoint_url="http://minio:9000", region_name="us-east-1",
+                          aws_access_key_id=os.environ["MINIO_ROOT_USER"],
+                          aws_secret_access_key=os.environ["MINIO_ROOT_PASSWORD"],
+                          config=Config(retries={"max_attempts": 1}, connect_timeout=3))
+        for _ in range(30):
+            try:
+                existing = {b["Name"] for b in s3.list_buckets()["Buckets"]}
+                break
+            except Exception:
+                time.sleep(2)
+        else:
+            raise SystemExit("MinIO injoignable (identifiants du .env corrects ?)")
+        for name in ("raw", "staging", "curated", "consumption"):
+            if name not in existing:
+                s3.create_bucket(Bucket=name)
+        s3.put_bucket_versioning(Bucket="raw", VersioningConfiguration={"Status": "Enabled"})
+        print("buckets prêts : raw, staging, curated, consumption")
+        PY
 
   # Pipeline batch raw -> staging -> curated -> consumption. Profil "lake" : lancé à la demande, une fois les
   # données chargées :  docker compose --profile lake run --rm lake-batch
@@ -123,6 +145,38 @@ services:
       postgres: { condition: service_healthy }
       mongo: { condition: service_started }
       minio-init: { condition: service_completed_successfully }
+
+  # Streaming Kafka -> raw -> staging, puis indicateurs live (taux de remplissage, alertes). Tourne en continu.
+  # Démarrage :  docker compose --profile lake up -d lake-stream   (après un premier lancement du batch)
+  # Pas d'accès aux bases : il ne lit que Kafka et MinIO (moindre privilège).
+  lake-stream:
+    build: { context: ./lake }
+    container_name: fragrancia-lake-stream
+    profiles: ["lake"]
+    command: ["python", "-m", "fragrancia_lake.jobs.stream_run"]
+    environment:
+      LAKE_ROOT: s3a
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      KAFKA_BOOTSTRAP: kafka:9092
+      DOCS_OUT_DIR: /out/docs/lake
+    depends_on:
+      kafka: { condition: service_started }
+      minio-init: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  # Simulateur de producteur (stock et livraisons), à la demande :
+  #   docker compose --profile lake run --rm lake-simulator --scenario normal --count 200
+  lake-simulator:
+    build: { context: ./lake }
+    container_name: fragrancia-lake-simulator
+    profiles: ["lake"]
+    entrypoint: ["python", "-m", "fragrancia_lake.jobs.simulate"]
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on:
+      kafka: { condition: service_started }
 
   # ---------------- Volet 3 : microservices et gateway ----------------
   # Seule la gateway est publiée (8080). Les services ne sont joignables que dans le réseau Docker.
