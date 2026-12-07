@@ -1,0 +1,109 @@
+import logging
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from graphql import build_schema, find_breaking_changes, find_dangerous_changes
+
+from app.main import app
+from app.routers.graphql import schema
+
+CONTRACT = Path(__file__).resolve().parents[3] / "contracts" / "catalog.graphql"
+
+NEW_PRODUCT = {
+    "productId": 50, "name": "Nouveau Test", "category": "Extrait de Parfum", "priceCents": 12000,
+    "attributes": {"brand": "Test", "size_ml": 30},
+}
+CREATE = """mutation($input: ProductInput!) { createProduct(input: $input) { productId name status priceCents } }"""
+
+
+def test_code_matches_contract():
+    contract = build_schema(CONTRACT.read_text())
+    code = build_schema(str(schema))
+    for old, new in ((contract, code), (code, contract)):
+        assert find_breaking_changes(old, new) == []
+        assert find_dangerous_changes(old, new) == []
+
+
+def test_graphql_needs_a_token():
+    response = TestClient(app).post("/v1/graphql", json={"query": "{ categories }"})
+    assert response.status_code == 401
+
+
+def test_orders_service_query_is_supported(gql):
+    # La requête exacte envoyée par services/orders/app/clients/catalog_client.py (promesse de l'étape 3).
+    query = "query Product($productId: Int!) { product(productId: $productId) { productId priceCents status } }"
+    result = gql(query, {"productId": 1}, roles=("service_account",))
+    assert result["data"]["product"] == {"productId": 1, "priceCents": 2790, "status": "active"}
+
+
+def test_product_sheet_with_attributes_and_stock(gql, fake_stock):
+    query = "{ product(productId: 1) { name brand sizeMl accords notes { top base } stock } }"
+    product = gql(query)["data"]["product"]
+    assert product == {
+        "name": "Joop! Homme", "brand": "Joop!", "sizeMl": 50, "accords": ["Sweet"],
+        "notes": {"top": ["Bergamot"], "base": ["Vanilla"]}, "stock": 10,
+    }
+    assert fake_stock[0].startswith("Bearer ")  # le jeton de l'utilisateur est transmis à Stock
+
+
+def test_stock_down_gives_null_but_rest_of_sheet(gql, fake_stock):
+    result = gql("{ product(productId: 2) { name stock } }")
+    assert result["data"]["product"] == {"name": "Rose Absolue", "stock": None}
+    assert "errors" not in result
+
+
+def test_stock_is_not_called_if_not_asked(gql, fake_stock):
+    gql("{ products { productId } }")
+    assert fake_stock == []
+
+
+def test_unknown_product_is_null(gql):
+    assert gql("{ product(productId: 999) { name } }")["data"]["product"] is None
+
+
+def test_products_filters_and_limit(gql):
+    assert len(gql("{ products { productId } }")["data"]["products"]) == 3
+    edp = gql('{ products(category: "Eau de Parfum", status: active) { productId } }')["data"]["products"]
+    assert edp == [{"productId": 2}]
+    found = gql('{ products(search: "joop!") { productId } }')["data"]["products"]
+    assert found == [{"productId": 1}]
+    assert gql('{ products(search: ".*") { productId } }')["data"]["products"] == []  # pas une regex
+    too_many = gql("{ products(limit: 500) { productId } }")
+    assert too_many["errors"][0]["extensions"]["code"] == "BAD_USER_INPUT"
+
+
+def test_categories(gql):
+    assert gql("{ categories }")["data"]["categories"] == ["Eau de Parfum", "Eau de Toilette"]
+
+
+def test_catalog_manager_creates_product(gql):
+    result = gql(CREATE, {"input": NEW_PRODUCT}, roles=("catalog_manager",))
+    assert result["data"]["createProduct"] == {
+        "productId": 50, "name": "Nouveau Test", "status": "active", "priceCents": 12000,
+    }
+    again = gql(CREATE, {"input": NEW_PRODUCT}, roles=("catalog_manager",))
+    assert again["errors"][0]["extensions"]["code"] == "PRODUCT_EXISTS"
+
+
+def test_analyst_cannot_create_product_and_refusal_is_logged(gql, caplog):
+    caplog.set_level(logging.WARNING, logger="fragrancia.security")
+    result = gql(CREATE, {"input": NEW_PRODUCT}, roles=("analyst",))
+    assert result["errors"][0]["extensions"]["code"] == "FORBIDDEN"
+    assert result["data"] is None
+    assert "403 POST /v1/graphql" in caplog.text
+    assert gql("{ product(productId: 50) { name } }")["data"]["product"] is None
+
+
+def test_invalid_products_are_rejected(gql):
+    bad_category = gql(CREATE, {"input": {**NEW_PRODUCT, "category": "Lessive"}}, roles=("admin",))
+    negative = gql(CREATE, {"input": {**NEW_PRODUCT, "priceCents": -1}}, roles=("admin",))
+    assert bad_category["errors"][0]["extensions"]["code"] == "BAD_USER_INPUT"
+    assert negative["errors"][0]["extensions"]["code"] == "BAD_USER_INPUT"
+
+
+def test_update_price_only(gql):
+    mutation = "mutation { updateProduct(productId: 1, input: { priceCents: 2990 }) { name priceCents } }"
+    result = gql(mutation, roles=("catalog_manager",))
+    assert result["data"]["updateProduct"] == {"name": "Joop! Homme", "priceCents": 2990}
+    unknown = gql("mutation { updateProduct(productId: 999, input: { name: \"x\" }) { name } }", roles=("admin",))
+    assert unknown["errors"][0]["extensions"]["code"] == "NOT_FOUND"

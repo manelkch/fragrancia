@@ -1,0 +1,75 @@
+# Fragrancia - Service Catalogue (contrat GraphQL, écrit avant le code)
+# Point d'entrée unique : POST http://localhost:8002/v1/graphql  (en-tête Authorization: Bearer <jeton>)
+# Lecture : tous les rôles connectés. Mutations : admin et catalog_manager (matrice des droits).
+# Les montants sont en centimes. Lien avec PostgreSQL par productId (vérifié par le code).
+
+"""Caractéristiques libres d'un parfum (marque, notes, accords, contenance...)."""
+scalar JSON
+
+enum ProductStatus {
+  active
+  inactive
+}
+
+type Notes {
+  top: [String!]!
+  heart: [String!]!
+  base: [String!]!
+}
+
+type Product {
+  productId: Int!
+  name: String!
+  category: String!
+  priceCents: Int!
+  status: ProductStatus!
+  tags: [String!]!
+  description: String
+  brand: String
+  sizeMl: Int
+  accords: [String!]!
+  notes: Notes
+  attributes: JSON!
+
+  """Quantité en stock, lue auprès du service Stock. null si Stock ne répond pas ou n'a pas ce produit."""
+  stock: Int
+}
+
+input ProductInput {
+  productId: Int!
+  name: String!
+  category: String!
+  priceCents: Int!
+  status: ProductStatus! = active
+  tags: [String!]! = []
+  description: String = null
+  attributes: JSON!
+}
+
+input ProductUpdate {
+  name: String = null
+  category: String = null
+  priceCents: Int = null
+  status: ProductStatus = null
+  tags: [String!] = null
+  description: String = null
+}
+
+type Query {
+  """Liste filtrable et paginée (limit entre 1 et 100)."""
+  products(category: String = null, status: ProductStatus = null, search: String = null, limit: Int! = 20, offset: Int! = 0): [Product!]!
+
+  """Un produit, ou null s'il n'existe pas."""
+  product(productId: Int!): Product
+
+  """Les catégories existantes."""
+  categories: [String!]!
+}
+
+type Mutation {
+  """Créer un produit (erreur PRODUCT_EXISTS si productId est déjà pris)."""
+  createProduct(input: ProductInput!): Product!
+
+  """Modifier un produit ; seuls les champs donnés changent (erreur NOT_FOUND s'il n'existe pas)."""
+  updateProduct(productId: Int!, input: ProductUpdate!): Product!
+}

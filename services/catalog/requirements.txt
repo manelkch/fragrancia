@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+strawberry-graphql[fastapi]
+pymongo
+python-dotenv
+httpx
+-e ../common
