@@ -1,0 +1,71 @@
+# Intégration continue du volet 3 : à chaque push et pull request, GitHub lance les tests de chaque service
+# sur une machine propre (bases PostgreSQL et MongoDB jetables créées par testcontainers, Docker est fourni).
+name: Tests volet 3
+
+on:
+  push:
+    branches: [main, volet3]
+  pull_request:
+
+jobs:
+  tests:
+    name: Tests ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false            # un service en échec n'arrête pas les autres : on voit tout
+      matrix:
+        service: [auth, catalog, inventory, orders, payments]
+    env:
+      # Pas de .env sur GitHub. Valeurs de TEST uniquement (aucun secret) : config.py exige ces variables,
+      # puis les conftest les remplacent par celles de la base jetable.
+      POSTGRES_DB: test
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      MONGO_INITDB_ROOT_USERNAME: test
+      MONGO_INITDB_ROOT_PASSWORD: test
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # même version que les images Docker
+          cache: pip
+          cache-dependency-path: services/${{ matrix.service }}/requirements*.txt
+
+      - name: Installer les dépendances (et services/common)
+        run: pip install -r requirements-dev.txt
+
+      - name: Lancer les tests
+        run: python -m pytest -v
+
+  contrats:
+    name: Contrats et docker-compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Valider les contrats OpenAPI
+        run: |
+          pip install openapi-spec-validator
+          openapi-spec-validator contracts/auth.yaml contracts/inventory.yaml contracts/orders.yaml contracts/payments.yaml
+
+      - name: Valider docker-compose.yml (variables factices)
+        run: |
+          touch .env
+          docker compose config --quiet
+        env:
+          POSTGRES_DB: x
+          POSTGRES_USER: x
+          POSTGRES_PASSWORD: x
+          MONGO_INITDB_ROOT_USERNAME: x
+          MONGO_INITDB_ROOT_PASSWORD: x
+          JWT_SECRET: x
+          DEMO_PASSWORD: x
+          GRAFANA_ADMIN_PASSWORD: x

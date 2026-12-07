@@ -1,5 +1,7 @@
 # fragrancia
 
+[![Tests volet 3](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml/badge.svg?branch=volet3)](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml)
+
 ## Volet 3 : microservices et API
 
 ### Tout démarrer (Docker)
@@ -60,3 +62,6 @@ Le `.env` doit contenir `JWT_SECRET` (au moins 32 caractères aléatoires).
 suffit pas (matrice des droits des consignes) ; chaque refus est écrit dans les logs. Commandes appelle Stock,
 Paiement et Catalogue avec le compte technique `svc-orders@fragrancia.test` (rôle `service_account`).
 Documentation interactive d'un service lancé : `http://localhost:<port>/docs`.
+
+**Intégration continue :** à chaque push, GitHub Actions lance les tests des 5 services (Python 3.12, bases
+jetables testcontainers) et valide les contrats OpenAPI et `docker-compose.yml` (`.github/workflows/tests.yml`).
