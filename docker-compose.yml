@@ -3,7 +3,6 @@ name: fragrancia
 
 # Connexion PostgreSQL commune aux services du volet 3 (valeurs lues dans .env, jamais écrites ici).
 x-postgres-env: &postgres-env
-  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
   POSTGRES_HOST: postgres
   POSTGRES_DB: ${POSTGRES_DB}
   POSTGRES_USER: ${POSTGRES_USER}
@@ -26,6 +25,12 @@ services:
       - type: bind
         source: ./db/postgreSQL/volet3.sql
         target: /docker-entrypoint-initdb.d/02-volet3.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./db/postgreSQL/volet2-lake-role.sh
+        target: /docker-entrypoint-initdb.d/03-lake-role.sh
         read_only: true
         bind:
           create_host_path: false
@@ -75,6 +80,50 @@ services:
     volumes:
       - minio-data:/data
 
+  # ---------------- Volet 2 : data lake (MinIO + Delta + Spark) ----------------
+  # Crée les 4 zones du lake (un bucket par zone). Le raw est versionné : un fichier écrasé reste récupérable.
+  minio-init:
+    image: minio/mc
+    container_name: fragrancia-minio-init
+    env_file: .env
+    depends_on: [minio]
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until mc alias set lake http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do sleep 2; done
+        for b in raw staging curated consumption; do mc mb --ignore-existing "lake/$$b"; done
+        mc version enable lake/raw
+
+  # Pipeline batch raw -> staging -> curated -> consumption. Profil "lake" : lancé à la demande, une fois les
+  # données chargées :  docker compose --profile lake run --rm lake-batch
+  lake-batch:
+    build: { context: ./lake }
+    container_name: fragrancia-lake-batch
+    profiles: ["lake"]
+    environment:
+      LAKE_ROOT: s3a
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      LAKE_DB_USER: lake_reader
+      LAKE_DB_PASSWORD: ${LAKE_DB_PASSWORD:?LAKE_DB_PASSWORD manquant dans .env}
+      MONGO_HOST: mongo
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      PII_SALT: ${PII_SALT:?PII_SALT manquant dans .env}
+      RAW_FILES_DIR: /data/raw
+      DOCS_OUT_DIR: /out/docs/lake
+    volumes:
+      - ./data/raw:/data/raw:ro
+      - ./docs:/out/docs
+    depends_on:
+      postgres: { condition: service_healthy }
+      mongo: { condition: service_started }
+      minio-init: { condition: service_completed_successfully }
+
   # ---------------- Volet 3 : microservices et gateway ----------------
   # Seule la gateway est publiée (8080). Les services ne sont joignables que dans le réseau Docker.
   # Chaque service ne reçoit que les variables dont il a besoin (moindre privilège, pas d'env_file commun).
@@ -98,7 +147,6 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
       INVENTORY_URL: http://inventory:8000
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     depends_on: [mongo]
     restart: unless-stopped
 
@@ -148,37 +196,6 @@ services:
       - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
       - ./gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
     depends_on: [auth, catalog, inventory, payments, orders]
-    restart: unless-stopped
-
-  # ---------------- Volet 3 : observabilité ----------------
-  prometheus:
-    image: prom/prometheus:v2.55.1
-    container_name: fragrancia-prometheus
-    ports: ["9090:9090"]
-    volumes:
-      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
-    restart: unless-stopped
-
-  grafana:
-    image: grafana/grafana:11.3.0
-    container_name: fragrancia-grafana
-    ports: ["3000:3000"]
-    environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD manquant dans .env}
-      GF_AUTH_ANONYMOUS_ENABLED: "true"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/fragrancia.json
-    volumes:
-      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    depends_on: [prometheus]
-    restart: unless-stopped
-
-  jaeger:
-    image: jaegertracing/all-in-one:1.62.0
-    container_name: fragrancia-jaeger
-    ports: ["16686:16686"]
     restart: unless-stopped
 
 volumes:

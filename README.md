@@ -1,7 +1,5 @@
 # fragrancia
 
-[![Tests volet 3](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml/badge.svg?branch=volet3)](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml)
-
 ## Volet 3 : microservices et API
 
 ### Tout démarrer (Docker)
@@ -30,18 +28,6 @@ bash data/generator/load.sh
 | `/v1/payments/*` | Paiement |
 | `/v1/graphql` | Catalogue (GraphQL) |
 
-### Observabilité
-
-| Outil | Adresse | Ce qu'on y voit |
-|---|---|---|
-| Grafana | http://localhost:3000 | tableau « Fragrancia - Microservices » : services joignables, circuits, requêtes/s, p95, 4xx/5xx, commandes par statut, 429 de la gateway (lecture sans compte) |
-| Prometheus | http://localhost:9090/alerts | alertes `ServiceDegrade` (circuit ouvert), `ServiceArrete` (service injoignable 15 s), `TropDErreurs500` |
-| Jaeger | http://localhost:16686 | traces OpenTelemetry : le parcours d'une requête à travers les services |
-| Traefik | http://localhost:8081 | routes, middlewares et services de la gateway |
-
-Chaque service expose `/metrics` (réseau interne). Les logs ont la forme
-`date niveau [service] logger trace=<id> : message` : l'identifiant de trace permet de retrouver la requête dans Jaeger.
-
 ### Développer un service en local (sans Docker)
 
 | Service | Port | Contrat | Base | Lancer | Tester |
@@ -63,5 +49,9 @@ suffit pas (matrice des droits des consignes) ; chaque refus est écrit dans les
 Paiement et Catalogue avec le compte technique `svc-orders@fragrancia.test` (rôle `service_account`).
 Documentation interactive d'un service lancé : `http://localhost:<port>/docs`.
 
-**Intégration continue :** à chaque push, GitHub Actions lance les tests des 5 services (Python 3.12, bases
-jetables testcontainers) et valide les contrats OpenAPI et `docker-compose.yml` (`.github/workflows/tests.yml`).
+## Volet 2 : data lake (MinIO + Delta + Spark)
+
+Zones `raw → staging → curated → consumption` sur MinIO. Mode d'emploi : [`lake/README.md`](lake/README.md) ·
+architecture : [`docs/lake/architecture.md`](docs/lake/architecture.md) · choix : [ADR-005](docs/adr/ADR-005-lakehouse-minio-delta-spark.md).
+Nécessite `LAKE_DB_PASSWORD` et `PII_SALT` dans `.env`. Lancer le pipeline :
+`docker compose --profile lake run --rm lake-batch`.
