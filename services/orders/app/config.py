@@ -23,3 +23,11 @@ AUTH_URL = os.getenv("AUTH_URL", "http://localhost:8005")
 # sinon DEMO_PASSWORD (même mot de passe pour tous les comptes de démo).
 SERVICE_ACCOUNT_EMAIL = os.getenv("SERVICE_ACCOUNT_EMAIL", "svc-orders@fragrancia.test")
 SERVICE_ACCOUNT_PASSWORD = os.getenv("SERVICE_ACCOUNT_PASSWORD") or os.getenv("DEMO_PASSWORD", "")
+
+# Résilience (étape 6)
+RETRY_ATTEMPTS = int(os.getenv("RETRY_ATTEMPTS", "3"))
+RETRY_WAIT_SECONDS = float(os.getenv("RETRY_WAIT_SECONDS", "0.2"))
+BREAKER_FAIL_MAX = int(os.getenv("BREAKER_FAIL_MAX", "3"))
+BREAKER_RESET_SECONDS = float(os.getenv("BREAKER_RESET_SECONDS", "30"))
+BULKHEAD_MAX_CONCURRENT = int(os.getenv("BULKHEAD_MAX_CONCURRENT", "10"))
+BULKHEAD_WAIT_SECONDS = float(os.getenv("BULKHEAD_WAIT_SECONDS", "0.5"))

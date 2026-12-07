@@ -39,11 +39,13 @@ def test_service_token_is_requested_once_then_reused(monkeypatch):
         def json(self):
             return {"access_token": "jeton-svc", "token_type": "bearer", "expires_in": 900}
 
-    def fake_post(url, **kwargs):
+    def fake_request(method, url, **kwargs):
         calls.append(url)
         return FakeResponse()
 
-    monkeypatch.setattr(service_token.httpx, "post", fake_post)
+    from app.clients import resilience
+
+    monkeypatch.setattr(resilience.httpx, "request", fake_request)
     monkeypatch.setattr(service_token, "_cache", {"token": None, "expires_at": 0.0})
 
     first = service_token.auth_header()

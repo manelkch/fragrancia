@@ -113,8 +113,35 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /health:
+    get:
+      summary: État du service et de ses dépendances (circuit breakers)
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: ok si tous les circuits sont fermés, degraded si au moins un est ouvert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+
 components:
   schemas:
+    Health:
+      type: object
+      required: [status, dependencies]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        dependencies:
+          type: object
+          description: État du circuit de chaque service appelé (closed, open, half-open)
+          additionalProperties:
+            type: string
+            enum: [closed, open, half-open]
+
     OrderStatus:
       type: string
       enum: [PENDING, PAID, PREPARING, SHIPPED, DELIVERED, PAYMENT_FAILED, CANCELLED]

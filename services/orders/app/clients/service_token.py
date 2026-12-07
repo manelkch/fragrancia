@@ -6,9 +6,8 @@ Le jeton est gardé en mémoire et redemandé une minute avant son expiration (p
 """
 import time
 
-import httpx
-
 from app import config
+from app.clients.resilience import AUTH
 from app.exceptions import ServiceUnavailable
 
 _cache = {"token": None, "expires_at": 0.0}
@@ -16,14 +15,11 @@ _cache = {"token": None, "expires_at": 0.0}
 
 def auth_header() -> dict:
     if _cache["token"] is None or time.time() > _cache["expires_at"] - 60:
-        try:
-            response = httpx.post(
-                f"{config.AUTH_URL}/v1/auth/login",
-                json={"email": config.SERVICE_ACCOUNT_EMAIL, "password": config.SERVICE_ACCOUNT_PASSWORD},
-                timeout=config.HTTP_TIMEOUT_SECONDS,
-            )
-        except httpx.HTTPError as e:
-            raise ServiceUnavailable("Auth") from e
+        response = AUTH.request(
+            "POST",
+            f"{config.AUTH_URL}/v1/auth/login",
+            json={"email": config.SERVICE_ACCOUNT_EMAIL, "password": config.SERVICE_ACCOUNT_PASSWORD},
+        )
         if response.status_code != 200:
             raise ServiceUnavailable("Auth")
         body = response.json()
