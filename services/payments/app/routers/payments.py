@@ -1,10 +1,15 @@
-from fastapi import APIRouter, HTTPException, Path, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+from fragrancia_common.security import require_roles
 
 from app.exceptions import PaymentNotFound, PaymentNotRefundable
 from app.schemas.payment import Payment, PaymentRequest
 from app.services import payment_service as svc
 
-router = APIRouter(prefix="/v1/payments", tags=["payments"])
+# Paiement absent de la matrice : déduit des consignes (catalog_manager « ne peut pas lire les paiements »).
+router = APIRouter(
+    prefix="/v1/payments", tags=["payments"],
+    dependencies=[Depends(require_roles("admin", "service_account"))],
+)
 
 
 @router.post("", response_model=Payment, status_code=status.HTTP_201_CREATED)

@@ -1,6 +1,7 @@
 import httpx
 
 from app import config
+from app.clients.service_token import auth_header
 from app.exceptions import ProductUnavailable, ServiceUnavailable
 
 QUERY = """
@@ -16,6 +17,7 @@ def get_price_cents(product_id: int) -> int:
         response = httpx.post(
             f"{config.CATALOG_URL}/v1/graphql",
             json={"query": QUERY, "variables": {"productId": product_id}},
+            headers=auth_header(),
             timeout=config.HTTP_TIMEOUT_SECONDS,
         )
     except httpx.HTTPError as e:

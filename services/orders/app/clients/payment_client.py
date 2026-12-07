@@ -1,6 +1,7 @@
 import httpx
 
 from app import config
+from app.clients.service_token import auth_header
 from app.exceptions import ServiceUnavailable
 
 
@@ -10,6 +11,7 @@ def pay(order_id: int, amount_cents: int) -> str:
         response = httpx.post(
             f"{config.PAYMENTS_URL}/v1/payments",
             json={"order_id": order_id, "amount_cents": amount_cents},
+            headers=auth_header(),
             timeout=config.HTTP_TIMEOUT_SECONDS,
         )
     except httpx.HTTPError as e:

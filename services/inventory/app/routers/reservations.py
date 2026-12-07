@@ -1,10 +1,15 @@
-from fastapi import APIRouter, HTTPException, Path, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+from fragrancia_common.security import require_roles
 
 from app.exceptions import InsufficientStock, ReservationNotFound
 from app.schemas.inventory import Reservation, ReservationRequest
 from app.services import reservation_service as svc
 
-router = APIRouter(prefix="/v1/reservations", tags=["reservations"])
+# Consignes : « seulement les appels dont le service a besoin (ex. Commandes réserve du stock) ».
+router = APIRouter(
+    prefix="/v1/reservations", tags=["reservations"],
+    dependencies=[Depends(require_roles("admin", "service_account"))],
+)
 
 
 @router.post("", response_model=Reservation, status_code=status.HTTP_201_CREATED)

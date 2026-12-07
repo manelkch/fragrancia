@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fragrancia-common"
+version = "1.0.0"
+description = "Code partagé par les services Fragrancia : jetons JWT et contrôle des rôles"
+requires-python = ">=3.10"
+dependencies = ["fastapi", "pyjwt"]
+
+[tool.setuptools]
+packages = ["fragrancia_common"]
