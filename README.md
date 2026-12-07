@@ -28,6 +28,18 @@ bash data/generator/load.sh
 | `/v1/payments/*` | Paiement |
 | `/v1/graphql` | Catalogue (GraphQL) |
 
+### Observabilité
+
+| Outil | Adresse | Ce qu'on y voit |
+|---|---|---|
+| Grafana | http://localhost:3000 | tableau « Fragrancia - Microservices » : services joignables, circuits, requêtes/s, p95, 4xx/5xx, commandes par statut, 429 de la gateway (lecture sans compte) |
+| Prometheus | http://localhost:9090/alerts | alertes `ServiceDegrade` (circuit ouvert), `ServiceArrete` (service injoignable 15 s), `TropDErreurs500` |
+| Jaeger | http://localhost:16686 | traces OpenTelemetry : le parcours d'une requête à travers les services |
+| Traefik | http://localhost:8081 | routes, middlewares et services de la gateway |
+
+Chaque service expose `/metrics` (réseau interne). Les logs ont la forme
+`date niveau [service] logger trace=<id> : message` : l'identifiant de trace permet de retrouver la requête dans Jaeger.
+
 ### Développer un service en local (sans Docker)
 
 | Service | Port | Contrat | Base | Lancer | Tester |

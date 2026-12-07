@@ -1,3 +1,5 @@
+from prometheus_client import Counter
+
 from app.clients import catalog_client, inventory_client, payment_client
 from app.db import get_connection
 from app.exceptions import CustomerNotFound, OrderNotFound
@@ -23,7 +25,12 @@ def list_orders(limit: int, status: str | None) -> list[dict]:
         return order_repo.list_recent(conn, limit, status)
 
 
+# Métrique métier : commandes terminées, par statut final (PAID, PAYMENT_FAILED, CANCELLED).
+ORDERS_FINISHED = Counter("orders_finished_total", "Commandes terminées par statut final", ["status"])
+
+
 def _set_status(order_id: int, status: str) -> dict:
+    ORDERS_FINISHED.labels(status).inc()
     with get_connection() as conn:
         with conn.transaction():
             order_repo.update_status(conn, order_id, status)

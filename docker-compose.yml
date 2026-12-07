@@ -3,6 +3,7 @@ name: fragrancia
 
 # Connexion PostgreSQL commune aux services du volet 3 (valeurs lues dans .env, jamais écrites ici).
 x-postgres-env: &postgres-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
   POSTGRES_HOST: postgres
   POSTGRES_DB: ${POSTGRES_DB}
   POSTGRES_USER: ${POSTGRES_USER}
@@ -97,6 +98,7 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
       INVENTORY_URL: http://inventory:8000
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     depends_on: [mongo]
     restart: unless-stopped
 
@@ -146,6 +148,37 @@ services:
       - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
       - ./gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
     depends_on: [auth, catalog, inventory, payments, orders]
+    restart: unless-stopped
+
+  # ---------------- Volet 3 : observabilité ----------------
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: fragrancia-prometheus
+    ports: ["9090:9090"]
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: fragrancia-grafana
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD manquant dans .env}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/fragrancia.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: fragrancia-jaeger
+    ports: ["16686:16686"]
     restart: unless-stopped
 
 volumes:

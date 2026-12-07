@@ -4,6 +4,9 @@
 entryPoints:
   web:
     address: ":80"
+  metrics:
+    # Métriques de la gateway pour Prometheus (réseau interne uniquement, port non publié).
+    address: ":8082"
 
 providers:
   # Routes décrites dans un fichier versionné (pas d'accès au socket Docker : plus sûr).
@@ -21,3 +24,7 @@ log:
 
 # Une ligne par requête : qui, quoi, code de réponse, durée.
 accessLog: {}
+
+metrics:
+  prometheus:
+    entryPoint: metrics

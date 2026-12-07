@@ -1,0 +1,32 @@
+# Alertes (consignes : « alerte quand un service passe en dégradé »). Visibles sur http://localhost:9090/alerts
+groups:
+  - name: fragrancia
+    rules:
+      - alert: ServiceDegrade
+        # Commandes a ouvert son circuit vers un service : ce service est considéré en panne.
+        expr: max by (dependency) (circuit_breaker_open) == 1
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Service {{ $labels.dependency }} dégradé : circuit ouvert dans Commandes"
+
+      - alert: ServiceArrete
+        # Prometheus n'arrive plus à lire /metrics depuis 15 s.
+        expr: up{job="services"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.service }} injoignable depuis 15 s"
+
+      - alert: TropDErreurs500
+        # Plus de 5 % de réponses 5xx sur une minute.
+        expr: >
+          sum by (service) (rate(http_requests_total{status=~"5.."}[1m]))
+          / sum by (service) (rate(http_requests_total[1m])) > 0.05
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Service {{ $labels.service }} : plus de 5 % d'erreurs 5xx"

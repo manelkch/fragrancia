@@ -9,6 +9,7 @@ import threading
 
 import httpx
 import pybreaker
+from prometheus_client import Gauge
 from tenacity import Retrying, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from app import config
@@ -81,6 +82,11 @@ PAYMENT = Dependency("Paiement")
 CATALOG = Dependency("Catalogue")
 AUTH = Dependency("Auth")
 ALL = (STOCK, PAYMENT, CATALOG, AUTH)
+
+# Métrique lue par Prometheus : 1 si le circuit est ouvert (service dégradé), sinon 0. Base de l'alerte.
+CIRCUIT_OPEN = Gauge("circuit_breaker_open", "1 si le circuit vers ce service est ouvert", ["dependency"])
+for _dep in ALL:
+    CIRCUIT_OPEN.labels(_dep.name).set_function(lambda dep=_dep: 1.0 if dep.state == "open" else 0.0)
 
 
 def health() -> dict:
