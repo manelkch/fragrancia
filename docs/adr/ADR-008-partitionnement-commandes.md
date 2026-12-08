@@ -1,4 +1,4 @@
-# ADR-007 — Partitionner les commandes par mois, avec des clés étrangères conservées
+# ADR-008 — Partitionner les commandes par mois, avec des clés étrangères conservées
 
 **Statut :** proposée
 

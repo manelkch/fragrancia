@@ -1,6 +1,7 @@
 # fragrancia
 
-[![CI](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml/badge.svg)](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml)
+[![Tests volet 3](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml/badge.svg?branch=volet3)](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml)
+[![Tests volets 1 et 2](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml/badge.svg?branch=volet3)](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml)
 
 ## Volet 3 : microservices et API
 
@@ -29,6 +30,18 @@ bash data/generator/load.sh
 | `/v1/warehouses`, `/v1/inventory/*` | Stock |
 | `/v1/payments/*` | Paiement |
 | `/v1/graphql` | Catalogue (GraphQL) |
+
+### Observabilité
+
+| Outil | Adresse | Ce qu'on y voit |
+|---|---|---|
+| Grafana | http://localhost:3000 | tableau « Fragrancia - Microservices » : services joignables, circuits, requêtes/s, p95, 4xx/5xx, commandes par statut, 429 de la gateway (lecture sans compte) |
+| Prometheus | http://localhost:9090/alerts | alertes `ServiceDegrade` (circuit ouvert), `ServiceArrete` (service injoignable 15 s), `TropDErreurs500` |
+| Jaeger | http://localhost:16686 | traces OpenTelemetry : le parcours d'une requête à travers les services |
+| Traefik | http://localhost:8081 | routes, middlewares et services de la gateway |
+
+Chaque service expose `/metrics` (réseau interne). Les logs ont la forme
+`date niveau [service] logger trace=<id> : message` : l'identifiant de trace permet de retrouver la requête dans Jaeger.
 
 ### Développer un service en local (sans Docker)
 
@@ -60,14 +73,18 @@ Nécessite `ORDERS_DB_PASSWORD`, `PAYMENTS_DB_PASSWORD`, `INVENTORY_DB_PASSWORD`
 ## Volet 2 : data lake (MinIO + Delta + Spark)
 
 Zones `raw → staging → curated → consumption` sur MinIO. Mode d'emploi : [`lake/README.md`](lake/README.md) ·
-architecture : [`docs/lake/architecture.md`](docs/lake/architecture.md) · choix : [ADR-005](docs/adr/ADR-005-lakehouse-minio-delta-spark.md).
+architecture : [`docs/lake/architecture.md`](docs/lake/architecture.md) · choix : [ADR-006](docs/adr/ADR-006-lakehouse-minio-delta-spark.md).
 Nécessite `LAKE_DB_PASSWORD` et `PII_SALT` dans `.env`. Lancer le pipeline :
 `docker compose --profile lake run --rm lake-batch`. Streaming Kafka → lake : `docker compose --profile lake up -d lake-stream`
-(contrat des événements : [`contracts/events.md`](contracts/events.md), [ADR-006](docs/adr/ADR-006-streaming-kafka-lake.md)).
+(contrat des événements : [`contracts/events.md`](contracts/events.md), [ADR-007](docs/adr/ADR-007-streaming-kafka-lake.md)).
 
 ## Intégration continue
 
-À chaque push et sur chaque pull request, GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
-lance les tests des 5 services (chacun avec sa base jetable), du schéma PostgreSQL (volet 1, sur un vrai
-PostgreSQL 16) et du data lake (volet 2, Spark en local). Résultats : onglet **Actions** du dépôt.
+Deux workflows GitHub Actions, lancés à chaque push sur `main` ou `volet3` et sur chaque pull request
+(résultats : onglet **Actions** du dépôt) :
 
+- **Tests volet 3** ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) : tests des 5 services
+  (Python 3.12, bases jetables testcontainers) ; validation des contrats OpenAPI et de `docker-compose.yml`.
+- **Tests volets 1 et 2** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) : schéma PostgreSQL
+  (contraintes, partitions, index, rôles par service, sur un vrai PostgreSQL 16) et data lake (batch, streaming,
+  qualité, latence, Spark en local).

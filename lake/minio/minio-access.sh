@@ -6,7 +6,7 @@
 #   MINIO_LAKE_READER_USER    curated, consumption         raw (emails et noms des clients), staging
 #
 # Le compte lecteur est celui à donner aux consommateurs du lake (API du tableau de bord, analystes) :
-# ils n'ont jamais accès aux données personnelles encore présentes dans raw (ADR-005).
+# ils n'ont jamais accès aux données personnelles encore présentes dans raw (ADR-006).
 # Lancé automatiquement par « docker compose up » (service minio-access), après la création des buckets.
 # Utilise le client mc présent dans l'image MinIO ; relançable sans risque.
 set -eu

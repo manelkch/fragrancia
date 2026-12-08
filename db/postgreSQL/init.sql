@@ -2,7 +2,7 @@
 -- Un schéma par service : orders (Commandes), payments (Paiement), inventory (Stock), auth (Authentification).
 -- Aucune clé étrangère entre schémas : product_id et order_id entre services sont vérifiés par le code (ADR-002).
 -- Contraintes : NOT NULL et CHECK sur les quantités, montants et statuts (montants en centimes).
--- Partitionnement : orders.orders par mois sur created_at (ADR-007).
+-- Partitionnement : orders.orders par mois sur created_at (ADR-008).
 -- Exécuté en premier (01-init.sql), puis volet3.sql, puis les scripts de rôles.
 
 SET client_min_messages = warning;   -- masque les NOTICE inoffensifs (DROP ... IF EXISTS)

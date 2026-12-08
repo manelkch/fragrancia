@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS inventory.reservations (
 
 -- Service Commandes : mémorise la clé envoyée par le client avec chaque commande.
 -- Si la même clé revient (double-clic, coupure réseau), on renvoie la commande déjà créée.
--- orders.orders est partitionnée (ADR-007) : la clé étrangère porte sur (id, created_at) ;
+-- orders.orders est partitionnée (ADR-008) : la clé étrangère porte sur (id, created_at) ;
 -- order_created_at est rempli par le même trigger que pour orders.order_items (défini dans init.sql).
 CREATE TABLE IF NOT EXISTS orders.idempotency_keys (
     key               TEXT PRIMARY KEY,

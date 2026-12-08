@@ -1,4 +1,4 @@
-# ADR-006 — Ingestion streaming Kafka vers le lake : Spark Structured Streaming, dédoublonnage par `event_id`
+# ADR-007 — Ingestion streaming Kafka vers le lake : Spark Structured Streaming, dédoublonnage par `event_id`
 
 **Statut :** proposée
 
@@ -37,11 +37,21 @@ transforme cela en « une seule fois » dans les tables. Le producteur est lui a
 - **Ce que ça apporte :** reprise après panne sans perte ni doublon (démo : arrêt brutal du conteneur
   `lake-stream`, puis `stream_check`) ; rejets conservés avec le message brut.
 - **Ce que ça coûte :**
-  - une latence liée au micro-batch et aux écritures Delta sur MinIO. Elle est mesurée en continu (table `monitoring/stream_latency_events`, p50, p95 et max dans `stream_check`). **Première mesure : p95 = 50 s**, avec un calcul des indicateurs qui relisait tout à chaque tour. Après optimisation (calcul incrémental, aucun calcul à vide, rapports qualité regroupés), p95 = **À COMPLÉTER** s. La cible indicative de l'énoncé (p95 < 5 s pour la logistique) relève du chemin chaud du volet 4 : le lake reste le chemin durable, de l'ordre de quelques secondes à quelques dizaines de secondes ;
+  - une latence liée au micro-batch et aux écritures Delta sur MinIO, mesurée en continu (table `monitoring/stream_latency_events`, p50, p95 et max dans `stream_check`, durée de chaque étape dans les logs) :
+
+    | Mesure (1 000 événements à 50/s, poste de développement) | Avant optimisation | Après |
+    |---|---|---|
+    | Latence événement → staging, p95 | 38,9 s | 24,0 s |
+    | Latence événement → écran, p95 | 50,0 s | **42,9 s** |
+    | Durée d'une mise à jour des indicateurs live | ≈ 40 s, en continu même sans message | 7,2 s, seulement quand des mouvements arrivent |
+    | Messages en retard 1 min après l'envoi | 700 / 1 000 | 0 (lag Kafka = 0) |
+
+    Le temps restant est dans le lot raw → staging (≈ 18 s) : par topic, décodage, dédoublonnage contre la table staging, contrôles qualité, comptages et écriture Delta, soit une quinzaine de calculs Spark à environ une seconde chacun sur MinIO. Les regrouper ferait gagner quelques secondes, sans atteindre 5 s.
+  - **Écart à la cible assumé :** la cible indicative de l'énoncé (p95 < 5 s pour la logistique) relève du **chemin chaud** : le traitement en mémoire du volet 4 (Spark Structured Streaming sur Kafka, fenêtres, watermark), sans écriture disque à chaque événement. Le lake est le **chemin durable** : chaque événement y est contrôlé, dédoublonné, historisé et récupérable, ce qui coûte quelques dizaines de secondes sur ce poste. L'alerte de saturation reste utile à cette échelle de temps (un entrepôt ne se remplit pas en une minute) ;
   - un fichier par lot : l'entretien `OPTIMIZE` et `VACUUM` est nécessaire ;
   - le dédoublonnage lit la table staging à chaque lot : à remplacer par un `MERGE` Delta si le volume grossit.
 - **Risques :**
   - rejeu d'un lot après un plantage : les messages invalides déjà rejetés peuvent l'être une seconde fois dans `_rejects` (les événements valides, eux, ne sont jamais comptés deux fois) ;
   - le taux de remplissage « live » = dernier snapshot batch + mouvements postérieurs : il dérive si un mouvement n'est jamais publié, et se recale à chaque batch ;
   - démarrer raw → staging avant que Kafka → raw ait validé un lot fait rater des paquets : le service attend ce premier lot (bug constaté pendant les tests, corrigé, test de non-régression).
-- **Plan B :** passer à Flink si la latence doit tomber sous la seconde ; `MERGE INTO` Delta pour un dédoublonnage plus économique.
+- **Plan B :** regrouper les calculs du lot raw → staging en deux ou trois passes (gain estimé : quelques secondes) ; passer à Flink ou à un chemin chaud en mémoire si la latence doit tomber sous la seconde ; `MERGE INTO` Delta pour un dédoublonnage plus économique.

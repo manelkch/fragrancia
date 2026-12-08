@@ -72,7 +72,7 @@ Deux topics (`fragrancia.stock-events`, `fragrancia.delivery-events`, contrat : 
 2. **raw → staging** : JSON parsé, validé (mêmes règles qualité que le batch), dédoublonné par `event_id` → `staging/stock_events`, `staging/delivery_events`. Messages invalides → `staging/_rejects/…` avec le texte brut.
 3. **Indicateurs live** (recalculés toutes les 5 s) : `consumption/warehouse_fill_rate_live` = snapshot du batch + mouvements reçus depuis ; `consumption/alerts_current` = entrepôts au-dessus de 90 % ; `curated/deliveries_latest` = dernier statut de chaque commande.
 
-Garantie : exactly-once effectif (au moins une fois + dédoublonnage), voir [ADR-006](../adr/ADR-006-streaming-kafka-lake.md).
+Garantie : exactly-once effectif (au moins une fois + dédoublonnage), voir [ADR-007](../adr/ADR-007-streaming-kafka-lake.md).
 
 **Démarrage :** raw → staging ne démarre qu'une fois que Kafka → raw a validé son premier lot (fichier de lot dans
 `raw/kafka/_spark_metadata`). Lancée plus tôt, la lecture en continu ratait des paquets entiers (constaté puis corrigé,
@@ -99,7 +99,7 @@ minute, la durée de chaque étape, le **lag Kafka** (messages publiés pas enco
 **Limite :** une écriture Delta sur MinIO garde un coût incompressible de l'ordre de la seconde, et le flux passe par
 deux étapes (Kafka → raw → staging). Le lake est le chemin **durable** (historique, qualité, retour arrière) ; le
 chemin **chaud**, sous la seconde, est le traitement en mémoire du volet 4 (Spark Structured Streaming sur Kafka,
-fenêtres et watermark). La valeur mesurée et l'écart à la cible sont reportés dans l'ADR-006.
+fenêtres et watermark). La valeur mesurée et l'écart à la cible sont reportés dans l'ADR-007.
 
 ## Entretien des tables Delta
 

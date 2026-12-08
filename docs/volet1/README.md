@@ -4,10 +4,10 @@ Ce que l'énoncé demande, et où le trouver dans le projet.
 
 | Exigence | Où | Comment le montrer |
 |---|---|---|
-| Un ADR par base de données | [ADR-001](../adr/ADR-001-postgresql-commandes-stock.md) (PostgreSQL), [ADR-002](../adr/ADR-002-mongodb-catalogue.md) (MongoDB), [ADR-007](../adr/ADR-007-partitionnement-commandes.md) (partitionnement) | — |
+| Un ADR par base de données | [ADR-001](../adr/ADR-001-postgresql-commandes-stock.md) (PostgreSQL), [ADR-002](../adr/ADR-002-mongodb-catalogue.md) (MongoDB), [ADR-008](../adr/ADR-008-partitionnement-commandes.md) (partitionnement) | — |
 | Schéma et scripts de création | [`db/postgreSQL/init.sql`](../../db/postgreSQL/init.sql), [`volet3.sql`](../../db/postgreSQL/volet3.sql), [`db/mongoDB/init.js`](../../db/mongoDB/init.js) | Exécutés automatiquement à la création des conteneurs |
 | Index + EXPLAIN avant/après | [`explain.md`](explain.md) | Démo EXPLAIN (ci-dessous) |
-| Découper les grosses tables | `orders.orders` partitionnée par mois (UTC), [ADR-007](../adr/ADR-007-partitionnement-commandes.md) | Démo EXPLAIN, requête 3 |
+| Découper les grosses tables | `orders.orders` partitionnée par mois (UTC), [ADR-008](../adr/ADR-008-partitionnement-commandes.md) | Démo EXPLAIN, requête 3 |
 | Clés étrangères et contrôles sur quantités et montants | `NOT NULL`, `CHECK` (quantités > 0, montants ≥ 0, stock ≥ 0, statuts connus, emails), clés étrangères | Tests automatiques (`db/tests`) |
 | Commande enregistrée en entier ou pas du tout | Transaction dans le service Commandes (`_create_pending`) | Tests du service Commandes |
 | Un schéma et un rôle PostgreSQL par service | `orders_svc`, `payments_svc`, `inventory_svc`, `auth_svc` ([`volet1-service-roles.sh`](../../db/postgreSQL/volet1-service-roles.sh)) | Démo des rôles (ci-dessous) |

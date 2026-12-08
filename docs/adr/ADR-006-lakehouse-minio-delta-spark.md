@@ -1,4 +1,4 @@
-# ADR-005 — Lakehouse : MinIO + Delta Lake + Spark, en 4 zones
+# ADR-006 — Lakehouse : MinIO + Delta Lake + Spark, en 4 zones
 
 **Statut :** proposée
 

@@ -2,7 +2,7 @@
 
 Pipeline batch **raw → staging → curated → consumption** sur MinIO, en Delta Lake, transformé par Spark.
 Architecture, règles de passage et indicateurs : [`docs/lake/architecture.md`](../docs/lake/architecture.md) ·
-choix : [`ADR-005`](../docs/adr/ADR-005-lakehouse-minio-delta-spark.md).
+choix : [`ADR-006`](../docs/adr/ADR-006-lakehouse-minio-delta-spark.md).
 
 ## Lancer
 

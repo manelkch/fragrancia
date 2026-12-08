@@ -69,3 +69,14 @@ jobs:
           JWT_SECRET: x
           DEMO_PASSWORD: x
           GRAFANA_ADMIN_PASSWORD: x
+          # Volets 1 et 2 : rôles PostgreSQL par service, data lake, compte MinIO en lecture seule
+          ORDERS_DB_PASSWORD: x
+          PAYMENTS_DB_PASSWORD: x
+          INVENTORY_DB_PASSWORD: x
+          AUTH_DB_PASSWORD: x
+          LAKE_DB_PASSWORD: x
+          PII_SALT: x
+          MINIO_ROOT_USER: x
+          MINIO_ROOT_PASSWORD: x
+          MINIO_LAKE_READER_USER: x
+          MINIO_LAKE_READER_PASSWORD: x
