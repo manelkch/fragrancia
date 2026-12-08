@@ -36,9 +36,12 @@ transforme cela en « une seule fois » dans les tables. Le producteur est lui a
 
 - **Ce que ça apporte :** reprise après panne sans perte ni doublon (démo : arrêt brutal du conteneur
   `lake-stream`, puis `stream_check`) ; rejets conservés avec le message brut.
-- **Ce que ça coûte :** une latence de l'ordre de la durée du micro-batch (10 s par défaut) ; le dédoublonnage lit
-  la table staging à chaque lot (à remplacer par un `MERGE` Delta si le volume grossit).
+- **Ce que ça coûte :**
+  - une latence liée au micro-batch et aux écritures Delta sur MinIO. Elle est mesurée en continu (table `monitoring/stream_latency_events`, p50, p95 et max dans `stream_check`). **Première mesure : p95 = 50 s**, avec un calcul des indicateurs qui relisait tout à chaque tour. Après optimisation (calcul incrémental, aucun calcul à vide, rapports qualité regroupés), p95 = **À COMPLÉTER** s. La cible indicative de l'énoncé (p95 < 5 s pour la logistique) relève du chemin chaud du volet 4 : le lake reste le chemin durable, de l'ordre de quelques secondes à quelques dizaines de secondes ;
+  - un fichier par lot : l'entretien `OPTIMIZE` et `VACUUM` est nécessaire ;
+  - le dédoublonnage lit la table staging à chaque lot : à remplacer par un `MERGE` Delta si le volume grossit.
 - **Risques :**
   - rejeu d'un lot après un plantage : les messages invalides déjà rejetés peuvent l'être une seconde fois dans `_rejects` (les événements valides, eux, ne sont jamais comptés deux fois) ;
-  - le taux de remplissage « live » = dernier snapshot batch + mouvements postérieurs : il dérive si un mouvement n'est jamais publié, et se recale à chaque batch.
+  - le taux de remplissage « live » = dernier snapshot batch + mouvements postérieurs : il dérive si un mouvement n'est jamais publié, et se recale à chaque batch ;
+  - démarrer raw → staging avant que Kafka → raw ait validé un lot fait rater des paquets : le service attend ce premier lot (bug constaté pendant les tests, corrigé, test de non-régression).
 - **Plan B :** passer à Flink si la latence doit tomber sous la seconde ; `MERGE INTO` Delta pour un dédoublonnage plus économique.

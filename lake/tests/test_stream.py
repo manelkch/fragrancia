@@ -1,6 +1,6 @@
 import json
 import random
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from pyspark.sql import functions as F
@@ -95,23 +95,16 @@ def test_kafka_vers_raw_garde_cle_valeur_partition_offset(spark):
     assert set(RAW_KAFKA_DDL.replace(",", "").split()[::2]) == set(row.asDict())
 
 
-def test_taux_de_remplissage_live_et_alerte(spark):
-    levels = spark.createDataFrame([(1, 1, "Paris", 600, 1000), (2, 2, "Lyon", 500, 1000)],
-                                   "product_id int, warehouse_id int, warehouse_name string, quantity int, capacity_units int")
-    levels = levels.groupBy("warehouse_id", "warehouse_name", "capacity_units").agg(F.sum("quantity").alias("quantity")) \
-        .withColumn("product_id", F.lit(1))
-    snapshot = datetime(2026, 12, 8, 9, 0, 0)
-    ev = spark.createDataFrame(
-        [("a", 1, 200, datetime(2026, 12, 8, 9, 30)),     # après le snapshot : compte
-         ("b", 1, 150, datetime(2026, 12, 8, 9, 45)),
-         ("c", 2, 900, datetime(2026, 12, 8, 8, 0))],     # avant le snapshot : déjà dans la photo, ignoré
-        "event_id string, warehouse_id int, quantity_delta int, event_time timestamp")
-    rows = {r["warehouse_id"]: r for r in live.build_fill_rate_live(levels, ev, snapshot).collect()}
-    assert rows[1]["units_in_stock"] == 950 and rows[1]["fill_rate_pct"] == 95.0 and rows[1]["alert"] is True
-    assert rows[1]["status"] == "saturation proche" and rows[1]["events_applied"] == 2
-    assert rows[2]["fill_rate_pct"] == 50.0 and rows[2]["alert"] is False
-    no_events = {r["warehouse_id"]: r for r in live.build_fill_rate_live(levels, None, snapshot).collect()}
-    assert no_events[1]["fill_rate_pct"] == 60.0
+def test_taux_de_remplissage_live_et_alerte():
+    snapshot, now = datetime(2026, 12, 8, 9, 0), datetime(2026, 12, 8, 10, 0)
+    base = {1: ("Paris", 1000, 600), 2: ("Lyon", 1000, 500)}
+    moves = {1: live.Moves(350, 2, datetime(2026, 12, 8, 9, 45))}
+    rows = {r[0]: r for r in live.fill_rate_rows(base, moves, snapshot, now)}
+    # (id, nom, capacité, photo, mouvements, nb, dernier, en stock, taux, alerte, statut, photo_at, calculé_at)
+    assert rows[1][7] == 950 and rows[1][8] == 95.0 and rows[1][9] is True and rows[1][10] == "saturation proche"
+    assert rows[1][5] == 2
+    assert rows[2][8] == 50.0 and rows[2][9] is False and rows[2][4] == 0
+    assert live.fill_rate_rows({1: ("X", 100, 5)}, {1: live.Moves(-50, 1, None)}, snapshot, now)[0][7] == 0   # jamais négatif
 
 
 def test_dernier_statut_de_livraison(spark):
@@ -178,3 +171,144 @@ def test_aucun_paquet_perdu_au_demarrage_des_deux_flux(spark, lake, monkeypatch,
         for q in (q_raw, q_stg):
             if q is not None:
                 q.stop()
+
+
+# ---- Latence événement -> écran (finitions du volet 2) --------------------------------------------------
+
+def test_le_simulateur_horodate_a_la_milliseconde_et_le_staging_le_lit(spark, lake):
+    msgs = simulator.generate("normal", 20, random.Random(3), datetime(2026, 12, 8, 10, 0, 0, 123000, tzinfo=timezone.utc))
+    assert json.loads(msgs[0][2])["event_time"] == "2026-12-08T10:00:00.123Z"
+    df = spark.createDataFrame(raw_rows(msgs), RAW_KAFKA_DDL)
+    stream_ingest.process_events(spark, df, STOCK)
+    staged = read_table(spark, "staging", "stock_events")
+    assert "_staged_at" in staged.columns
+    row = staged.select(F.col("event_time").cast("double").alias("t")).first()
+    assert abs(row["t"] % 1 - 0.123) < 1e-6                         # les millisecondes sont conservées
+
+
+def test_latence_des_mouvements_devenus_visibles(spark):
+    from datetime import timedelta
+    t = datetime(2026, 12, 8, 10, 0, 0, tzinfo=timezone.utc)
+    ev = spark.createDataFrame(
+        [("a", 1, t, t + timedelta(seconds=1.5)),             # arrivé en staging après le recalcul précédent
+         ("b", 1, t, t - timedelta(seconds=30)),              # déjà visible au recalcul précédent : exclu
+         ("c", 2, t, t + timedelta(seconds=9))],              # arrivé après le début de ce recalcul : au suivant
+        "event_id string, warehouse_id int, event_time timestamp, _staged_at timestamp")
+    rows = {r["event_id"]: r for r in live.build_newly_visible_latency(
+        ev, prev_computed_at=t - timedelta(seconds=5), computed_at=t + timedelta(seconds=2),
+        visible_at=t + timedelta(seconds=3.25)).collect()}
+    assert set(rows) == {"a"}
+    assert rows["a"]["latency_s"] == 3.25 and rows["a"]["latency_to_staging_s"] == 1.5
+
+
+def test_resume_de_latence_p50_p95_max(spark):
+    from datetime import timedelta
+    now = datetime(2026, 12, 8, 10, 0, 0, tzinfo=timezone.utc)
+    lat = spark.createDataFrame(
+        [(now - timedelta(minutes=1), float(i), 1.0) for i in range(1, 101)]    # 1 s à 100 s
+        + [(now - timedelta(minutes=30), 999.0, 1.0)],                          # trop ancien : ignoré
+        "visible_at timestamp, latency_s double, latency_to_staging_s double")
+    s = live.latency_summary(lat, now, minutes=10)
+    assert s["events"] == 100 and s["max_s"] == 100.0
+    assert 49 <= s["p50_s"] <= 51 and 94 <= s["p95_s"] <= 96
+
+
+def test_le_calcul_live_enregistre_la_latence(spark, lake):
+    from fragrancia_lake.lakeio import write_table
+    levels = spark.createDataFrame([(1, 2, "Lyon", 600, 1000)],
+                                   "product_id int, warehouse_id int, warehouse_name string, quantity int, capacity_units int")
+    write_table(levels, "curated", "stock_levels")
+    write_table(spark.createDataFrame([(1, datetime(2026, 1, 1))], "product_id int, _ingested_at timestamp"),
+                "staging", "stock")
+    now_txt = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    msgs = [stock_msg(event_id=f"e{i}", event_time=now_txt) for i in range(3)]
+    stream_ingest.process_events(spark, spark.createDataFrame(raw_rows(msgs), RAW_KAFKA_DDL), STOCK)
+    assert live.run(spark, "t", register_catalog=False)
+    s = live.current_latency(spark)
+    assert s["events"] == 3 and 0 <= s["p95_s"] < 60
+    fill = read_table(spark, "consumption", "warehouse_fill_rate_live").first()
+    assert fill["units_in_stock"] == 630                            # 600 + 3 réceptions de 10
+
+
+def test_l_entretien_trouve_les_tables_delta(spark, lake):
+    from fragrancia_lake.jobs import maintenance
+    for rel in ("staging/stock_events", "staging/_rejects/stock_events", "consumption/monitoring/stream_latency_events",
+                "consumption/governance/catalog", "curated/dim_product"):
+        (lake / rel / "_delta_log").mkdir(parents=True)
+    (lake / "staging" / "pas_une_table").mkdir(parents=True)
+    (lake / "raw" / "kafka" / "_delta_log").mkdir(parents=True)    # raw n'est pas entretenu
+    assert maintenance.find_delta_tables(spark) == [
+        ("consumption", "governance/catalog"), ("consumption", "monitoring/stream_latency_events"),
+        ("curated", "dim_product"), ("staging", "_rejects/stock_events"), ("staging", "stock_events")]
+
+
+# ---- Mise à jour incrémentale (optimisation de la latence) ---------------------------------------------
+
+def _seed_snapshot(spark, ingested=datetime(2026, 1, 1)):
+    from fragrancia_lake.lakeio import write_table
+    write_table(spark.createDataFrame([(1, 2, "Lyon", 600, 1000)],
+                "product_id int, warehouse_id int, warehouse_name string, quantity int, capacity_units int"),
+                "curated", "stock_levels")
+    write_table(spark.createDataFrame([(1, ingested)], "product_id int, _ingested_at timestamp"), "staging", "stock")
+
+
+def _publish(spark, ids, delta=10):
+    now_txt = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    msgs = [stock_msg(event_id=i, quantity_delta=delta, event_time=now_txt) for i in ids]
+    stream_ingest.process_events(spark, spark.createDataFrame(raw_rows(msgs), RAW_KAFKA_DDL), STOCK)
+
+
+def _units(spark):
+    return read_table(spark, "consumption", "warehouse_fill_rate_live").first()["units_in_stock"]
+
+
+def test_mise_a_jour_incrementale_sans_double_comptage(spark, lake):
+    _seed_snapshot(spark)
+    state = live.LiveState()
+    _publish(spark, ["a", "b"])
+    assert live.update(spark, state, new_data=True) and _units(spark) == 620
+    assert not live.update(spark, state, new_data=False)               # rien de neuf : aucune écriture
+    assert live.update(spark, state, new_data=True) is False           # signal sans nouveau mouvement : rien réécrit
+    assert _units(spark) == 620                                        # a et b ne sont pas recomptés
+    _publish(spark, ["c"])
+    assert live.update(spark, state, new_data=True) and _units(spark) == 630
+    lat = read_table(spark, "consumption", live.LATENCY_TABLE)
+    assert sorted(r["event_id"] for r in lat.collect()) == ["a", "b", "c"]   # une mesure par mouvement
+
+
+def test_une_nouvelle_photo_du_batch_remet_les_mouvements_a_zero(spark, lake):
+    _seed_snapshot(spark, ingested=datetime(2026, 1, 1))
+    state = live.LiveState()
+    _publish(spark, ["a"])
+    live.update(spark, state)
+    assert _units(spark) == 610
+    _seed_snapshot(spark, ingested=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=1))
+    state.last_snapshot_check = float("-inf")                          # forcer la vérification (toutes les 60 s)
+    assert live.update(spark, state, new_data=False)                   # la photo a changé : recalcul
+    assert _units(spark) == 600                                        # « a » est antérieur à la nouvelle photo
+
+
+def test_signal_de_nouveaux_lots_sans_lecture():
+    from types import SimpleNamespace
+    from fragrancia_lake.jobs.stream_run import kafka_lag, new_staging_batches
+    q = SimpleNamespace(recentProgress=[{"batchId": 3, "numInputRows": 0}, {"batchId": 4, "numInputRows": 12}])
+    assert new_staging_batches(q, 2) == (True, 4)
+    assert new_staging_batches(q, 4) == (False, 4)
+    assert new_staging_batches(SimpleNamespace(recentProgress=[{"batchId": 5, "numInputRows": 0}]), 4) == (False, 5)
+    assert new_staging_batches(None, 7) == (False, 7)
+    q_raw = SimpleNamespace(lastProgress={"sources": [{
+        "endOffset": {"fragrancia.stock-events": {"0": 10, "1": 20}},
+        "latestOffset": {"fragrancia.stock-events": {"0": 15, "1": 20}}}]})
+    assert kafka_lag(q_raw) == 5
+    assert kafka_lag(SimpleNamespace(lastProgress=None)) is None
+
+
+def test_les_rapports_qualite_sont_regroupes(spark, lake, monkeypatch):
+    calls = []
+    monkeypatch.setattr(stream_ingest.quality, "save_reports", lambda spark, reports: calls.append(len(reports)))
+    buf = stream_ingest.ReportBuffer(every_seconds=3600)
+    for _ in range(5):
+        buf.add(spark, {"run_id": "stream", "duplicates": 0})
+    assert calls == []                                                 # pas encore d'écriture
+    buf.flush(spark)
+    assert calls == [5]                                                # une seule écriture pour 5 rapports

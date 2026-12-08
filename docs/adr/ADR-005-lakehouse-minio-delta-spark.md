@@ -42,7 +42,7 @@ fonctionne sans catalogue séparé avec Spark et MinIO, et que le retour arrièr
   chaque passage de zone ; lignes en erreur conservées dans `staging/_rejects` ; catalogue et lignage générés à chaque exécution.
 - **Ce que ça coûte :** une image Spark (~1 Go), un pipeline à lancer et à surveiller, un retard de fraîcheur.
 - **Risques :**
-  - le **raw contient encore l'email et le nom** des clients : l'accès au bucket raw doit être réservé au job d'ingestion (à renforcer par une politique MinIO) ;
+  - le **raw contient encore l'email et le nom** des clients. Seuls les jobs du lake (compte administrateur MinIO) y accèdent. Les consommateurs reçoivent le compte `MINIO_LAKE_READER_USER`, limité en lecture à `curated` et `consumption` : la politique MinIO `lake-reader` est vérifiée au démarrage par le service `minio-access`. Plan B : un compte dédié aux jobs, distinct de l'administrateur ;
   - le sel de pseudonymisation (`PII_SALT`) est un secret : s'il fuit, les emails peuvent être retrouvés par essai ;
   - les petits fichiers Delta s'accumulent (compaction `OPTIMIZE` à prévoir si les volumes grossissent).
 - **Plan B :** Iceberg avec un catalogue REST si un autre moteur que Spark doit lire les tables ; pour de petits volumes, DuckDB lit très bien du Parquet.

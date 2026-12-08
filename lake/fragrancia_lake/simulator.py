@@ -19,7 +19,7 @@ WAREHOUSE_IDS = (1, 2, 3, 4)
 
 
 def _ts(now: datetime) -> str:
-    return now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return now.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _event_id(rng: random.Random) -> str:

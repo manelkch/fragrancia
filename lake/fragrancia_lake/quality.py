@@ -100,5 +100,9 @@ REPORT_DDL = (
 
 
 def save_report(spark: SparkSession, report: dict) -> None:
-    df = spark.createDataFrame([report], schema=REPORT_DDL)
+    save_reports(spark, [report])
+
+
+def save_reports(spark: SparkSession, reports: list[dict]) -> None:
+    df = spark.createDataFrame(reports, schema=REPORT_DDL)
     write_table(df, "consumption", "governance/quality_runs", mode="append")

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
@@ -28,7 +29,7 @@ RAW_KAFKA_DDL = ("key string, value string, topic string, partition int, offset 
 
 def trigger_args() -> dict:
     """STREAM_TRIGGER=availableNow : traite ce qui est disponible puis s'arrête (tests, rattrapage)."""
-    mode = os.getenv("STREAM_TRIGGER", "10 seconds")
+    mode = os.getenv("STREAM_TRIGGER", "2 seconds")   # logistique : cible indicative p95 < 5 s (énoncé)
     return {"availableNow": True} if mode == "availableNow" else {"processingTime": mode}
 
 
@@ -71,8 +72,9 @@ def parse_events(raw: DataFrame, spec: EventSpec) -> DataFrame:
     return parsed.withColumn("event_time", F.to_timestamp("event_time"))   # date illisible -> nul -> rejetée
 
 
-def process_events(spark: SparkSession, raw_batch: DataFrame, spec: EventSpec) -> dict | None:
-    """Traite un lot de messages d'un topic. Rejouable sans doublon. Renvoie le rapport qualité du lot."""
+def process_events(spark: SparkSession, raw_batch: DataFrame, spec: EventSpec, save_report: bool = True) -> dict | None:
+    """Traite un lot de messages d'un topic. Rejouable sans doublon. Renvoie le rapport qualité du lot.
+    save_report=False : le rapport n'est pas écrit ici (le service streaming les regroupe, voir ReportBuffer)."""
     parsed = parse_events(raw_batch.filter(F.col("topic") == spec.topic), spec).cache()
     total = parsed.count()
     if total == 0:
@@ -83,11 +85,14 @@ def process_events(spark: SparkSession, raw_batch: DataFrame, spec: EventSpec) -
     fresh = with_id.dropDuplicates(["event_id"])                       # doublons à l'intérieur du lot
     if table_exists(spark, "staging", spec.name):                      # déjà reçus lors d'un lot précédent
         fresh = fresh.join(read_table(spark, "staging", spec.name).select("event_id"), "event_id", "left_anti")
+    fresh = fresh.cache()                                              # la table staging n'est lue qu'une fois
     duplicates = with_id.count() - fresh.count()
     candidates = fresh.unionByName(parsed.filter(F.col("event_id").isNull()))   # sans event_id : rejetés ci-dessous
 
     good, rejects, report = quality.check(candidates, spec.rules, f"staging.{spec.name}", "stream")
-    write_table(good.select(*spec.columns, "_kafka_partition", "_kafka_offset", "_ingested_at"),
+    # _staged_at : moment où l'événement devient utilisable en staging -> latence = _staged_at - event_time
+    write_table(good.select(*spec.columns, "_kafka_partition", "_kafka_offset", "_ingested_at",
+                            F.current_timestamp().alias("_staged_at")),
                 "staging", spec.name, mode="append")
     if report["rejected_rows"]:
         write_table(rejects, "staging", f"_rejects/{spec.name}", mode="append")
@@ -97,9 +102,31 @@ def process_events(spark: SparkSession, raw_batch: DataFrame, spec: EventSpec) -
     report.update(total_rows=total, rules=json.dumps(rules, ensure_ascii=False),
                   pass_rate=round(100.0 * (total - report["rejected_rows"] - duplicates) / total, 2),
                   action="invalides rejetées, doublons ignorés")
-    quality.save_report(spark, report)
+    if save_report:
+        quality.save_report(spark, report)
+    fresh.unpersist()
     parsed.unpersist()
     return {**report, "duplicates": duplicates}
+
+
+class ReportBuffer:
+    """Regroupe les rapports qualité du streaming : une écriture Delta par minute au lieu de deux par lot.
+    Chaque écriture Delta sur MinIO coûte une à deux secondes : c'est autant de latence en moins.
+    En cas d'arrêt brutal, seuls les rapports de la dernière minute sont perdus (les données, elles, sont écrites)."""
+
+    def __init__(self, every_seconds: float):
+        self.every, self.pending, self.last_flush = every_seconds, [], time.monotonic()
+
+    def add(self, spark: SparkSession, report: dict) -> None:
+        self.pending.append({k: v for k, v in report.items() if k != "duplicates"})
+        if time.monotonic() - self.last_flush >= self.every:
+            self.flush(spark)
+
+    def flush(self, spark: SparkSession) -> None:
+        if self.pending:
+            quality.save_reports(spark, self.pending)
+            self.pending = []
+        self.last_flush = time.monotonic()
 
 
 def raw_sink_ready(spark: SparkSession) -> bool:
@@ -128,10 +155,13 @@ def start_raw_to_staging(spark: SparkSession) -> StreamingQuery:
     raw = (spark.readStream.schema(RAW_KAFKA_DDL).format("parquet")
            .option("maxFilesPerTrigger", os.getenv("STREAM_MAX_FILES", "50")).load(zone_path("raw", "kafka")))
 
+    reports = ReportBuffer(float(os.getenv("QUALITY_REPORT_EVERY_SECONDS", "60")))
+
     def handle(batch: DataFrame, batch_id: int) -> None:
         for spec in EVENT_SPECS.values():
-            report = process_events(batch.sparkSession, batch, spec)
+            report = process_events(batch.sparkSession, batch, spec, save_report=False)
             if report:
+                reports.add(batch.sparkSession, report)
                 print(f"  [lot {batch_id}] {spec.name} : {report['total_rows']} reçus, "
                       f"{report['rejected_rows']} rejetés, {report['duplicates']} doublons ignorés")
 

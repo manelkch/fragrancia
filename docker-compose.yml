@@ -76,6 +76,12 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_NUM_PARTITIONS: 3
+      # Messages conservés dans un volume : sans lui, recréer le conteneur (docker compose down) efface tous les
+      # messages et le lake refuse de reprendre (son point de reprise pointe vers des messages disparus).
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk   # identifiant fixe : le volume reste valide d'un démarrage à l'autre
+    volumes:
+      - kafka-data:/var/lib/kafka/data
 
   minio:
     image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
@@ -161,6 +167,23 @@ services:
         print("buckets prêts : raw, staging, curated, consumption")
         PY
 
+  # Compte MinIO en lecture seule pour les consommateurs du lake : curated et consumption seulement, jamais raw
+  # (données personnelles). Utilise le client mc de l'image MinIO, puis vérifie les droits et s'arrête.
+  minio-access:
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    container_name: fragrancia-minio-access
+    entrypoint: ["sh", "/scripts/minio-access.sh"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_LAKE_READER_USER: ${MINIO_LAKE_READER_USER:?MINIO_LAKE_READER_USER manquant dans .env}
+      MINIO_LAKE_READER_PASSWORD: ${MINIO_LAKE_READER_PASSWORD:?MINIO_LAKE_READER_PASSWORD manquant dans .env}
+    volumes:
+      - ./lake/minio:/scripts:ro
+    depends_on:
+      minio-init: { condition: service_completed_successfully }
+    restart: "no"
+
   # Pipeline batch raw -> staging -> curated -> consumption. Profil "lake" : lancé à la demande, une fois les
   # données chargées :  docker compose --profile lake run --rm lake-batch
   lake-batch:
@@ -199,6 +222,9 @@ services:
     profiles: ["lake"]
     command: ["python", "-m", "fragrancia_lake.jobs.stream_run"]
     environment:
+      # Réglages pour de petits lots fréquents (latence) : peu de partitions, un peu plus de mémoire.
+      SPARK_SHUFFLE_PARTITIONS: "2"
+      SPARK_DRIVER_MEMORY: 2g
       LAKE_ROOT: s3a
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
@@ -308,3 +334,4 @@ volumes:
   pg-data:
   mongo-data:
   minio-data:
+  kafka-data:

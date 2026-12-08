@@ -12,6 +12,7 @@ def get_spark(app_name: str) -> SparkSession:
         .master(os.getenv("SPARK_MASTER", "local[*]"))
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.shuffle.partitions", os.getenv("SPARK_SHUFFLE_PARTITIONS", "8"))
+        .config("spark.driver.memory", os.getenv("SPARK_DRIVER_MEMORY", "1g"))
         .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
     )
     if lake_format() == "delta":

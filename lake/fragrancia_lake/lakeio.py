@@ -13,6 +13,8 @@ def write_table(df: DataFrame, zone: str, name: str, mode: str = "overwrite") ->
     writer = df.write.format(lake_format()).mode(mode)
     if lake_format() == "delta" and mode == "overwrite":
         writer = writer.option("overwriteSchema", "true")
+    elif lake_format() == "delta" and mode == "append":
+        writer = writer.option("mergeSchema", "true")   # ex. nouvelle colonne _staged_at sur une table existante
     path = zone_path(zone, name)
     writer.save(path)
     return path
