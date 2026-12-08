@@ -19,6 +19,43 @@ Base PostgreSQL déjà créée avant ce volet ? Créer le compte de lecture sans
 
 Le pipeline écrit `docs/lake/data_catalog.md` et `docs/lake/quality_report.md`. Console MinIO : http://localhost:9001.
 
+## Streaming Kafka → lake
+
+Prérequis : le batch a tourné au moins une fois (il fournit le snapshot du stock).
+
+```bash
+docker compose --profile lake up -d --build lake-stream     # service continu (redémarre tout seul)
+docker compose --profile lake run --rm lake-simulator --scenario normal --count 200
+docker compose --profile lake run --rm lake-simulator --scenario saturate --warehouse 2   # Lyon > 90 %
+docker compose logs -f lake-stream                          # lots traités (premier démarrage : 1 à 2 min)
+```
+
+Les tables `consumption/warehouse_fill_rate_live` et `consumption/alerts_current` se mettent à jour toutes les 30 s.
+Le simulateur remplace le producteur réel : format dans [`contracts/events.md`](../contracts/events.md).
+
+**Démo de panne (exigée par l'énoncé) :**
+
+```bash
+docker compose --profile lake run --rm lake-simulator --scenario normal --count 2000 --rate 100 &
+docker kill fragrancia-lake-stream                          # arrêt brutal en plein flux
+docker compose --profile lake up -d lake-stream             # redémarre depuis le checkpoint
+docker compose --profile lake run --rm lake-stream python -m fragrancia_lake.jobs.stream_check
+```
+
+`stream_check` compare raw et staging : **doublons = 0**, et les « manquants » doivent revenir à 0 une fois le service rattrapé.
+Scénario `dirty` : doublons, messages illisibles et valeurs interdites (rejets visibles dans `quality_report.md`).
+
+### Repartir de zéro pour l'étape raw → staging
+
+Si `stream_check` montre des « manquants » qui ne baissent pas, supprimer le point de reprise de raw → staging :
+l'étape relit tout le raw, et les événements déjà présents en staging sont ignorés (dédoublonnage par `event_id`).
+
+```powershell
+docker compose stop lake-stream
+docker compose --profile lake run --rm lake-stream python -c "from fragrancia_lake.spark import get_spark; from fragrancia_lake.config import zone_path; s=get_spark('reset'); p=s.sparkContext._jvm.org.apache.hadoop.fs.Path(zone_path('raw','_checkpoints','raw_to_staging')); print('supprimé :', p.getFileSystem(s.sparkContext._jsc.hadoopConfiguration()).delete(p, True))"
+docker compose --profile lake up -d lake-stream
+```
+
 ## Démo du retour arrière (time travel Delta)
 
 ```bash
@@ -30,8 +67,9 @@ docker compose --profile lake run --rm lake-batch python -m fragrancia_lake.jobs
 ```bash
 cd lake && pip install -r requirements-dev.txt && python -m pytest -q tests
 ```
-Les tests rejouent tout le pipeline sur le seed du projet (via SQLite) en Parquet local. Ils ne couvrent pas Delta
-ni MinIO : ces deux parties se vérifient en lançant le pipeline dans Docker.
+Les tests rejouent tout le pipeline batch sur le seed du projet (via SQLite) et le streaming raw → staging (checkpoint,
+doublons, rejets) en Parquet local. Ils ne couvrent ni Delta, ni MinIO, ni le vrai Kafka : ces parties se vérifient
+en lançant le pipeline dans Docker.
 
 ## Contenu
 
@@ -42,4 +80,8 @@ ni MinIO : ces deux parties se vérifient en lançant le pipeline dans Docker.
 | `jobs/curated.py` / `jobs/consumption.py` | modèle métier / agrégats |
 | `jobs/render_docs.py` | catalogue et rapport qualité en Markdown |
 | `jobs/time_travel_demo.py` | `VERSION AS OF` et `RESTORE` |
+| `jobs/stream_ingest.py`, `jobs/stream_run.py` | Kafka → raw → staging (checkpoint, validation, dédoublonnage) |
+| `jobs/live.py` | taux de remplissage live, alertes, dernier statut de livraison |
+| `jobs/simulate.py`, `simulator.py`, `jobs/stream_check.py` | producteur simulé et contrôle du flux |
+| `events.py` | topics, schémas et règles des événements |
 | `quality.py`, `catalog.py`, `pii.py`, `lakeio.py` | briques communes |
