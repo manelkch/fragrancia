@@ -1,5 +1,7 @@
 # fragrancia
 
+[![CI](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml/badge.svg)](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml)
+
 ## Volet 3 : microservices et API
 
 ### Tout démarrer (Docker)
@@ -62,3 +64,10 @@ architecture : [`docs/lake/architecture.md`](docs/lake/architecture.md) · choix
 Nécessite `LAKE_DB_PASSWORD` et `PII_SALT` dans `.env`. Lancer le pipeline :
 `docker compose --profile lake run --rm lake-batch`. Streaming Kafka → lake : `docker compose --profile lake up -d lake-stream`
 (contrat des événements : [`contracts/events.md`](contracts/events.md), [ADR-006](docs/adr/ADR-006-streaming-kafka-lake.md)).
+
+## Intégration continue
+
+À chaque push et sur chaque pull request, GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
+lance les tests des 5 services (chacun avec sa base jetable), du schéma PostgreSQL (volet 1, sur un vrai
+PostgreSQL 16) et du data lake (volet 2, Spark en local). Résultats : onglet **Actions** du dépôt.
+
