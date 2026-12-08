@@ -1,6 +1,7 @@
 # Intégration continue du volet 3 : à chaque push et pull request, GitHub lance les tests de chaque service
 # sur une machine propre (bases PostgreSQL et MongoDB jetables créées par testcontainers, Docker est fourni).
 name: Tests volet 3
+run-name: "${{ github.workflow }} · ${{ github.head_ref || github.ref_name }} · ${{ github.event_name == 'pull_request' && format('PR #{0}', github.event.number) || github.event_name }}"
 
 on:
   push:

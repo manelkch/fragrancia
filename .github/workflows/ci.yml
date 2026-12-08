@@ -4,6 +4,7 @@
 # Les tests des services et la validation des contrats sont dans tests.yml (volet 3) : rien n'est lancé deux fois.
 # Aucun secret nécessaire : les tests créent leurs propres bases jetables avec des mots de passe de test.
 name: Tests volets 1 et 2
+run-name: "${{ github.workflow }} · ${{ github.head_ref || github.ref_name }} · ${{ github.event_name == 'pull_request' && format('PR #{0}', github.event.number) || github.event_name }}"
 
 on:
   push:
