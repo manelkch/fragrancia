@@ -12,14 +12,14 @@ flowchart LR
     RAW["raw<br/>Parquet brut, par jour d'ingestion"]
     STG["staging<br/>Delta · typé · contrôlé · PII protégées"]
     CUR["curated<br/>Delta · modèle métier"]
-    CON["consumption<br/>Delta · agrégats"]
+    CON["consumption<br/>Delta · agrégats + live"]
     REJ["staging/_rejects<br/>lignes en erreur"]
     GOV["consumption/governance<br/>catalogue · rapports qualité"]
   end
   PG -->|JDBC, lake_reader| RAW
   MG -->|pymongo| RAW
   CSV --> RAW
-  KF -.->|Spark Streaming, étape suivante| RAW
+  KF -->|Spark Structured Streaming| RAW
   RAW -->|Spark : types, dédoublonnage, pseudonymisation, qualité| STG
   STG --> REJ
   STG -->|jointures entre domaines| CUR
@@ -53,6 +53,16 @@ de mise à jour, version Delta, lignage `upstream`) et `quality_runs` (un rappor
 Seul le job d'ingestion lit le bucket raw. À l'entrée du staging : `email` → `customer_key` = `cus_` + 16 premiers
 caractères de SHA-256(`PII_SALT` + email normalisé) ; `name` est supprimé. Le schéma `auth` n'est jamais ingéré.
 
-## Pas encore fait (étape suivante)
+## Streaming (Kafka → lake)
 
-Ingestion **streaming** Kafka → raw (stocks, livraisons) et son passage vers curated ; compaction Delta ; politique d'accès MinIO sur le raw.
+Deux topics (`fragrancia.stock-events`, `fragrancia.delivery-events`, contrat : [`contracts/events.md`](../../contracts/events.md)).
+
+1. **Kafka → raw** : messages bruts (clé, valeur JSON, partition, offset) en Parquet dans `raw/kafka`, avec checkpoint.
+2. **raw → staging** : JSON parsé, validé (mêmes règles qualité que le batch), dédoublonné par `event_id` → `staging/stock_events`, `staging/delivery_events`. Messages invalides → `staging/_rejects/…` avec le texte brut.
+3. **Indicateurs live** (recalculés toutes les 30 s) : `consumption/warehouse_fill_rate_live` = snapshot du batch + mouvements reçus depuis ; `consumption/alerts_current` = entrepôts au-dessus de 90 % ; `curated/deliveries_latest` = dernier statut de chaque commande.
+
+Garantie : exactly-once effectif (au moins une fois + dédoublonnage), voir [ADR-006](../adr/ADR-006-streaming-kafka-lake.md).
+
+## Pas encore fait
+
+Compaction Delta (`OPTIMIZE`) ; politique d'accès MinIO sur le raw ; métriques du flux dans Prometheus/Grafana (lag, débit) : à brancher avec le volet 3/4 ; le vrai producteur d'événements (aujourd'hui un simulateur).
