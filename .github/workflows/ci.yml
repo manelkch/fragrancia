@@ -1,52 +1,25 @@
-# Intégration continue Fragrancia : tous les tests, à chaque push et sur chaque pull request.
-#   - services : tests des 5 microservices (volet 3), chacun avec sa vraie base dans un conteneur (testcontainers)
-#   - schema   : contraintes, partitions, index et rôles PostgreSQL (volet 1), sur un vrai PostgreSQL 16
-#   - lake     : pipeline batch et streaming du data lake (volet 2), avec Spark en local
+# Intégration continue des volets 1 et 2 : à chaque push sur main/volet3 et sur chaque pull request.
+#   - schema : contraintes, partitions, index et rôles PostgreSQL (volet 1), sur un vrai PostgreSQL 16
+#   - lake   : pipeline batch et streaming du data lake (volet 2), avec Spark en local
+# Les tests des services et la validation des contrats sont dans tests.yml (volet 3) : rien n'est lancé deux fois.
 # Aucun secret nécessaire : les tests créent leurs propres bases jetables avec des mots de passe de test.
-name: CI
+name: Tests volets 1 et 2
 
 on:
   push:
+    branches: [main, volet3]
   pull_request:
+  workflow_dispatch:              # lancement à la main depuis l'onglet Actions (utile pour la démo)
 
 # Un nouveau push sur la même branche annule l'exécution précédente (inutile de tester un état dépassé).
 concurrency:
-  group: ci-${{ github.ref }}
+  group: tests-volets-1-2-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  services:
-    name: Services (${{ matrix.service }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false            # un service en échec n'empêche pas de voir le résultat des autres
-      matrix:
-        service: [auth, catalog, inventory, orders, payments]
-    defaults:
-      run:
-        working-directory: services/${{ matrix.service }}
-    env:
-      # Lues au démarrage de chaque service ; les tests remplacent ensuite la connexion par leur base jetable.
-      POSTGRES_HOST: localhost
-      POSTGRES_DB: test
-      POSTGRES_USER: test
-      POSTGRES_PASSWORD: test
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"           # même version que les images Docker des services
-          cache: pip
-          cache-dependency-path: services/${{ matrix.service }}/requirements*.txt
-      - name: Installer les dépendances
-        run: pip install -r requirements-dev.txt
-      - name: Tests
-        run: python -m pytest -q
-
   schema:
     name: Schéma PostgreSQL (volet 1)
     runs-on: ubuntu-latest
@@ -68,8 +41,8 @@ jobs:
     env:
       PG_ADMIN_DSN: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -79,7 +52,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client > /dev/null
           pip install -r requirements.txt
       - name: Tests (contraintes, partitions, index, rôles par service)
-        run: python -m pytest -q
+        run: python -m pytest -v
 
   lake:
     name: Data lake (volet 2)
@@ -91,12 +64,12 @@ jobs:
     env:
       PYSPARK_PYTHON: python             # les processus Spark utilisent le même Python 3.12 que les tests
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"               # même version que l'image Docker du lake
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -104,4 +77,4 @@ jobs:
       - name: Installer les dépendances
         run: pip install -r requirements-dev.txt
       - name: Tests (batch, streaming, qualité, dédoublonnage, latence)
-        run: python -m pytest -q
+        run: python -m pytest -v
