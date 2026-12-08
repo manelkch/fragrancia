@@ -1,6 +1,6 @@
 # Rapport qualité des données
 
-Dernière exécution : `d2a523a036ca`. Généré automatiquement.
+Dernière exécution : `d3f43a388d82`. Généré automatiquement.
 
 Règles : pas de valeur vide, pas de doublon, valeurs dans les bornes prévues. En staging, une ligne qui viole une règle est écartée dans `staging/_rejects/<jeu>` (avec la liste des règles violées). En curated, les incohérences entre domaines sont signalées sans supprimer la ligne.
 

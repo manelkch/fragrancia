@@ -37,4 +37,17 @@
     { product_id: 1 },
     { unique: true, name: "uq_catalog_product_id" }
   ));
+
+  // Liste du catalogue (GraphQL products) : filtre sur la catégorie et/ou le statut, tri par product_id.
+  // Règle ESR (égalité, tri, plage) : les champs filtrés par égalité d'abord, le champ de tri ensuite.
+  // Sert aussi à categories() (distinct sur category).
+  printjson(market.catalog.createIndex(
+    { category: 1, status: 1, product_id: 1 },
+    { name: "idx_catalog_category_status_product" }
+  ));
+  // Même liste filtrée seulement par statut (ex. produits actifs de toutes catégories).
+  printjson(market.catalog.createIndex(
+    { status: 1, product_id: 1 },
+    { name: "idx_catalog_status_product" }
+  ));
 }

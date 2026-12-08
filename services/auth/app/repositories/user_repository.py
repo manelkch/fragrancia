@@ -40,7 +40,7 @@ def list_all(conn: psycopg.Connection) -> list[dict]:
 
 def insert(conn: psycopg.Connection, email: str, password_hash: str) -> int:
     return conn.execute(
-        "INSERT INTO auth.users (email, password_hash, is_active, create_at) "
+        "INSERT INTO auth.users (email, password_hash, is_active, created_at) "
         "VALUES (%s, %s, TRUE, now()) RETURNING id",
         (email, password_hash),
     ).fetchone()["id"]

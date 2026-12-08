@@ -41,7 +41,7 @@ def sample_data(test_db):
             "('admin', 'Administrateur'), ('analyst', 'Analyste'), ('logistics', 'Logistique')"
         )
         conn.execute(
-            "INSERT INTO auth.users (email, password_hash, is_active, create_at) VALUES "
+            "INSERT INTO auth.users (email, password_hash, is_active, created_at) VALUES "
             "('admin@test.local', %s, TRUE, now()), "
             "('analyst@test.local', %s, TRUE, now()), "
             "('off@test.local', %s, FALSE, now())",

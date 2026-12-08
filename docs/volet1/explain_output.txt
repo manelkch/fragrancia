@@ -1,0 +1,404 @@
+Pager usage is off.
+SET
+SET
+ setseed 
+---------
+ 
+(1 row)
+
+BEGIN
+
+=== Préparation : 300 000 commandes fictives (annulées à la fin) pour un volume réaliste ===
+INSERT 0 300000
+ANALYZE
+ commandes_dans_la_table 
+-------------------------
+                  303162
+(1 row)
+
+
+=== 1. « Les 20 dernières commandes du client 42 » SANS index sur customer_id ===
+DROP INDEX
+                                                             QUERY PLAN                                                              
+-------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=17.777..31.114 rows=20 loops=1)
+   Buffers: shared hit=98092
+   ->  Merge Append (actual time=17.775..31.106 rows=20 loops=1)
+         Sort Key: orders.created_at DESC
+         Buffers: shared hit=98092
+         ->  Index Scan using orders_2024_12_created_at_id_idx on orders_2024_12 orders_1 (actual time=0.009..0.009 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 30
+               Buffers: shared hit=2
+         ->  Index Scan using orders_2025_01_created_at_id_idx on orders_2025_01 orders_2 (actual time=1.131..1.131 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 3118
+               Buffers: shared hit=3113
+         ->  Index Scan using orders_2025_02_created_at_id_idx on orders_2025_02 orders_3 (actual time=0.669..0.670 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 2209
+               Buffers: shared hit=2198
+         ->  Index Scan using orders_2025_03_created_at_id_idx on orders_2025_03 orders_4 (actual time=0.658..0.659 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 2226
+               Buffers: shared hit=2217
+         ->  Index Scan using orders_2025_04_created_at_id_idx on orders_2025_04 orders_5 (actual time=0.228..0.228 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 595
+               Buffers: shared hit=595
+         ->  Index Scan using orders_2025_05_created_at_id_idx on orders_2025_05 orders_6 (actual time=0.485..0.485 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 1541
+               Buffers: shared hit=1531
+         ->  Index Scan using orders_2025_06_created_at_id_idx on orders_2025_06 orders_7 (actual time=0.282..0.282 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 532
+               Buffers: shared hit=529
+         ->  Index Scan using orders_2025_07_created_at_id_idx on orders_2025_07 orders_8 (actual time=1.951..1.951 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 6623
+               Buffers: shared hit=6609
+         ->  Index Scan using orders_2025_08_created_at_id_idx on orders_2025_08 orders_9 (actual time=1.918..1.918 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 5702
+               Buffers: shared hit=5672
+         ->  Index Scan using orders_2025_09_created_at_id_idx on orders_2025_09 orders_10 (actual time=0.432..0.432 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 949
+               Buffers: shared hit=939
+         ->  Index Scan using orders_2025_10_created_at_id_idx on orders_2025_10 orders_11 (actual time=0.031..0.031 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 28
+               Buffers: shared hit=30
+         ->  Index Scan using orders_2025_11_created_at_id_idx on orders_2025_11 orders_12 (actual time=1.054..1.054 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 3121
+               Buffers: shared hit=3105
+         ->  Index Scan using orders_2025_12_created_at_id_idx on orders_2025_12 orders_13 (actual time=0.771..0.772 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 2397
+               Buffers: shared hit=2397
+         ->  Index Scan using orders_2026_01_created_at_id_idx on orders_2026_01 orders_14 (actual time=0.426..0.426 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 1203
+               Buffers: shared hit=1199
+         ->  Index Scan using orders_2026_02_created_at_id_idx on orders_2026_02 orders_15 (actual time=0.117..0.117 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 193
+               Buffers: shared hit=192
+         ->  Index Scan using orders_2026_03_created_at_id_idx on orders_2026_03 orders_16 (actual time=0.043..0.043 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 45
+               Buffers: shared hit=48
+         ->  Index Scan using orders_2026_04_created_at_id_idx on orders_2026_04 orders_17 (actual time=1.476..1.476 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 4394
+               Buffers: shared hit=4387
+         ->  Index Scan using orders_2026_05_created_at_id_idx on orders_2026_05 orders_18 (actual time=1.024..1.024 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 2590
+               Buffers: shared hit=2580
+         ->  Index Scan using orders_2026_06_created_at_id_idx on orders_2026_06 orders_19 (actual time=0.506..0.506 rows=1 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 1129
+               Buffers: shared hit=1130
+         ->  Index Scan using orders_2026_07_created_at_id_idx on orders_2026_07 orders_20 (actual time=1.369..2.280 rows=2 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 6728
+               Buffers: shared hit=6708
+         ->  Index Scan using orders_2026_08_created_at_id_idx on orders_2026_08 orders_21 (actual time=1.353..4.070 rows=2 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 13633
+               Buffers: shared hit=13565
+         ->  Index Scan using orders_2026_09_created_at_id_idx on orders_2026_09 orders_22 (actual time=0.624..3.863 rows=5 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 12846
+               Buffers: shared hit=12804
+         ->  Index Scan using orders_2026_10_created_at_id_idx on orders_2026_10 orders_23 (actual time=0.237..3.866 rows=6 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 13476
+               Buffers: shared hit=13405
+         ->  Index Scan using orders_2026_11_created_at_id_idx on orders_2026_11 orders_24 (actual time=0.851..3.666 rows=5 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 12878
+               Buffers: shared hit=12805
+         ->  Index Scan using orders_2026_12_created_at_id_idx on orders_2026_12 orders_25 (actual time=0.094..0.094 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Rows Removed by Filter: 452
+               Buffers: shared hit=319
+         ->  Index Scan using orders_2027_01_created_at_id_idx on orders_2027_01 orders_26 (actual time=0.002..0.002 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+         ->  Index Scan using orders_2027_02_created_at_id_idx on orders_2027_02 orders_27 (actual time=0.002..0.002 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+         ->  Index Scan using orders_2027_03_created_at_id_idx on orders_2027_03 orders_28 (actual time=0.002..0.002 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+         ->  Index Scan using orders_2027_04_created_at_id_idx on orders_2027_04 orders_29 (actual time=0.001..0.001 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+         ->  Index Scan using orders_2027_05_created_at_id_idx on orders_2027_05 orders_30 (actual time=0.002..0.002 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+         ->  Index Scan using orders_2027_06_created_at_id_idx on orders_2027_06 orders_31 (actual time=0.002..0.002 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+         ->  Index Scan using orders_2027_07_created_at_id_idx on orders_2027_07 orders_32 (actual time=0.002..0.002 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+         ->  Index Scan using orders_2027_08_created_at_id_idx on orders_2027_08 orders_33 (actual time=0.002..0.002 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+         ->  Index Scan using orders_2027_09_created_at_id_idx on orders_2027_09 orders_34 (actual time=0.002..0.002 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+         ->  Index Scan using orders_2027_10_created_at_id_idx on orders_2027_10 orders_35 (actual time=0.002..0.002 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+         ->  Index Scan using orders_2027_11_created_at_id_idx on orders_2027_11 orders_36 (actual time=0.002..0.002 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+         ->  Index Scan using orders_2027_12_created_at_id_idx on orders_2027_12 orders_37 (actual time=0.001..0.002 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+         ->  Index Scan using orders_default_created_at_id_idx on orders_default orders_38 (actual time=0.001..0.002 rows=0 loops=1)
+               Filter: (customer_id = 42)
+               Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=1135
+ Planning Time: 2.208 ms
+ Execution Time: 31.217 ms
+(148 rows)
+
+
+=== 2. La même requête AVEC l index idx_orders_customer (customer_id, created_at DESC) ===
+CREATE INDEX
+ANALYZE
+                                                                  QUERY PLAN                                                                  
+----------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=0.360..0.388 rows=20 loops=1)
+   Buffers: shared hit=64 read=49
+   ->  Merge Append (actual time=0.359..0.386 rows=20 loops=1)
+         Sort Key: orders.created_at DESC
+         Buffers: shared hit=64 read=49
+         ->  Index Scan using orders_2024_12_customer_id_created_at_idx on orders_2024_12 orders_1 (actual time=0.013..0.013 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared read=1
+         ->  Index Scan using orders_2025_01_customer_id_created_at_idx on orders_2025_01 orders_2 (actual time=0.014..0.014 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2025_02_customer_id_created_at_idx on orders_2025_02 orders_3 (actual time=0.012..0.012 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2025_03_customer_id_created_at_idx on orders_2025_03 orders_4 (actual time=0.012..0.012 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2025_04_customer_id_created_at_idx on orders_2025_04 orders_5 (actual time=0.011..0.011 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2025_05_customer_id_created_at_idx on orders_2025_05 orders_6 (actual time=0.012..0.012 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2025_06_customer_id_created_at_idx on orders_2025_06 orders_7 (actual time=0.012..0.012 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2025_07_customer_id_created_at_idx on orders_2025_07 orders_8 (actual time=0.012..0.012 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2025_08_customer_id_created_at_idx on orders_2025_08 orders_9 (actual time=0.011..0.011 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2025_09_customer_id_created_at_idx on orders_2025_09 orders_10 (actual time=0.013..0.013 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2025_10_customer_id_created_at_idx on orders_2025_10 orders_11 (actual time=0.012..0.012 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2025_11_customer_id_created_at_idx on orders_2025_11 orders_12 (actual time=0.012..0.012 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2025_12_customer_id_created_at_idx on orders_2025_12 orders_13 (actual time=0.013..0.013 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2026_01_customer_id_created_at_idx on orders_2026_01 orders_14 (actual time=0.011..0.011 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2026_02_customer_id_created_at_idx on orders_2026_02 orders_15 (actual time=0.014..0.014 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2026_03_customer_id_created_at_idx on orders_2026_03 orders_16 (actual time=0.012..0.012 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2026_04_customer_id_created_at_idx on orders_2026_04 orders_17 (actual time=0.015..0.015 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2026_05_customer_id_created_at_idx on orders_2026_05 orders_18 (actual time=0.012..0.012 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2026_06_customer_id_created_at_idx on orders_2026_06 orders_19 (actual time=0.013..0.013 rows=1 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=1 read=2
+         ->  Index Scan using orders_2026_07_customer_id_created_at_idx on orders_2026_07 orders_20 (actual time=0.013..0.014 rows=2 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2 read=2
+         ->  Index Scan using orders_2026_08_customer_id_created_at_idx on orders_2026_08 orders_21 (actual time=0.015..0.016 rows=2 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2 read=2
+         ->  Index Scan using orders_2026_09_customer_id_created_at_idx on orders_2026_09 orders_22 (actual time=0.012..0.017 rows=5 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=5 read=2
+         ->  Index Scan using orders_2026_10_customer_id_created_at_idx on orders_2026_10 orders_23 (actual time=0.012..0.019 rows=6 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=6 read=2
+         ->  Index Scan using orders_2026_11_customer_id_created_at_idx on orders_2026_11 orders_24 (actual time=0.012..0.018 rows=5 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=5 read=2
+         ->  Index Scan using orders_2026_12_customer_id_created_at_idx on orders_2026_12 orders_25 (actual time=0.035..0.035 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared read=2
+         ->  Index Scan using orders_2027_01_customer_id_created_at_idx on orders_2027_01 orders_26 (actual time=0.002..0.002 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+         ->  Index Scan using orders_2027_02_customer_id_created_at_idx on orders_2027_02 orders_27 (actual time=0.002..0.002 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+         ->  Index Scan using orders_2027_03_customer_id_created_at_idx on orders_2027_03 orders_28 (actual time=0.001..0.001 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+         ->  Index Scan using orders_2027_04_customer_id_created_at_idx on orders_2027_04 orders_29 (actual time=0.002..0.002 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+         ->  Index Scan using orders_2027_05_customer_id_created_at_idx on orders_2027_05 orders_30 (actual time=0.001..0.001 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+         ->  Index Scan using orders_2027_06_customer_id_created_at_idx on orders_2027_06 orders_31 (actual time=0.001..0.001 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+         ->  Index Scan using orders_2027_07_customer_id_created_at_idx on orders_2027_07 orders_32 (actual time=0.001..0.002 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+         ->  Index Scan using orders_2027_08_customer_id_created_at_idx on orders_2027_08 orders_33 (actual time=0.001..0.001 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+         ->  Index Scan using orders_2027_09_customer_id_created_at_idx on orders_2027_09 orders_34 (actual time=0.002..0.002 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+         ->  Index Scan using orders_2027_10_customer_id_created_at_idx on orders_2027_10 orders_35 (actual time=0.001..0.001 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+         ->  Index Scan using orders_2027_11_customer_id_created_at_idx on orders_2027_11 orders_36 (actual time=0.001..0.001 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+         ->  Index Scan using orders_2027_12_customer_id_created_at_idx on orders_2027_12 orders_37 (actual time=0.001..0.001 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+         ->  Index Scan using orders_default_customer_id_created_at_idx on orders_default orders_38 (actual time=0.001..0.001 rows=0 loops=1)
+               Index Cond: (customer_id = 42)
+               Buffers: shared hit=2
+ Planning:
+   Buffers: shared hit=587 read=38
+ Planning Time: 1.978 ms
+ Execution Time: 0.484 ms
+(123 rows)
+
+
+=== 3. Partitionnement : chiffre d affaires d octobre 2026 — seule la partition orders_2026_10 est lue ===
+                                                                         QUERY PLAN                                                                         
+------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=2.047..2.048 rows=1 loops=1)
+   Buffers: shared hit=100
+   ->  Seq Scan on orders_2026_10 orders (actual time=0.006..1.333 rows=13482 loops=1)
+         Filter: ((created_at >= '2026-10-01 00:00:00+00'::timestamp with time zone) AND (created_at < '2026-11-01 00:00:00+00'::timestamp with time zone))
+         Buffers: shared hit=100
+ Planning:
+   Buffers: shared hit=31
+ Planning Time: 0.228 ms
+ Execution Time: 2.066 ms
+(9 rows)
+
+
+=== 4. Comparaison : la même somme SANS filtre de date doit lire toutes les partitions ===
+                                           QUERY PLAN                                           
+------------------------------------------------------------------------------------------------
+ Aggregate (actual time=75.937..75.953 rows=1 loops=1)
+   Buffers: shared hit=2241
+   ->  Append (actual time=0.004..56.331 rows=303162 loops=1)
+         Buffers: shared hit=2241
+         ->  Seq Scan on orders_2024_12 orders_1 (actual time=0.004..0.006 rows=30 loops=1)
+               Buffers: shared hit=1
+         ->  Seq Scan on orders_2025_01 orders_2 (actual time=0.003..1.080 rows=12965 loops=1)
+               Buffers: shared hit=96
+         ->  Seq Scan on orders_2025_02 orders_3 (actual time=0.006..1.276 rows=12092 loops=1)
+               Buffers: shared hit=89
+         ->  Seq Scan on orders_2025_03 orders_4 (actual time=0.009..1.582 rows=13290 loops=1)
+               Buffers: shared hit=98
+         ->  Seq Scan on orders_2025_04 orders_5 (actual time=0.009..1.629 rows=12921 loops=1)
+               Buffers: shared hit=96
+         ->  Seq Scan on orders_2025_05 orders_6 (actual time=0.011..1.609 rows=13512 loops=1)
+               Buffers: shared hit=100
+         ->  Seq Scan on orders_2025_06 orders_7 (actual time=0.009..1.383 rows=13013 loops=1)
+               Buffers: shared hit=96
+         ->  Seq Scan on orders_2025_07 orders_8 (actual time=0.008..1.631 rows=13435 loops=1)
+               Buffers: shared hit=99
+         ->  Seq Scan on orders_2025_08 orders_9 (actual time=0.009..1.676 rows=13279 loops=1)
+               Buffers: shared hit=98
+         ->  Seq Scan on orders_2025_09 orders_10 (actual time=0.011..1.759 rows=13201 loops=1)
+               Buffers: shared hit=98
+         ->  Seq Scan on orders_2025_10 orders_11 (actual time=0.009..1.762 rows=13461 loops=1)
+               Buffers: shared hit=99
+         ->  Seq Scan on orders_2025_11 orders_12 (actual time=0.008..1.425 rows=13018 loops=1)
+               Buffers: shared hit=96
+         ->  Seq Scan on orders_2025_12 orders_13 (actual time=0.007..1.505 rows=13423 loops=1)
+               Buffers: shared hit=99
+         ->  Seq Scan on orders_2026_01 orders_14 (actual time=0.011..1.447 rows=13554 loops=1)
+               Buffers: shared hit=100
+         ->  Seq Scan on orders_2026_02 orders_15 (actual time=0.006..0.981 rows=12238 loops=1)
+               Buffers: shared hit=90
+         ->  Seq Scan on orders_2026_03 orders_16 (actual time=0.006..1.099 rows=13356 loops=1)
+               Buffers: shared hit=99
+         ->  Seq Scan on orders_2026_04 orders_17 (actual time=0.005..1.140 rows=13036 loops=1)
+               Buffers: shared hit=96
+         ->  Seq Scan on orders_2026_05 orders_18 (actual time=0.004..1.107 rows=13518 loops=1)
+               Buffers: shared hit=100
+         ->  Seq Scan on orders_2026_06 orders_19 (actual time=0.005..1.169 rows=13161 loops=1)
+               Buffers: shared hit=97
+         ->  Seq Scan on orders_2026_07 orders_20 (actual time=0.007..1.695 rows=13356 loops=1)
+               Buffers: shared hit=99
+         ->  Seq Scan on orders_2026_08 orders_21 (actual time=0.007..1.226 rows=13635 loops=1)
+               Buffers: shared hit=101
+         ->  Seq Scan on orders_2026_09 orders_22 (actual time=0.008..1.061 rows=12851 loops=1)
+               Buffers: shared hit=95
+         ->  Seq Scan on orders_2026_10 orders_23 (actual time=0.006..1.156 rows=13482 loops=1)
+               Buffers: shared hit=100
+         ->  Seq Scan on orders_2026_11 orders_24 (actual time=0.007..1.076 rows=12883 loops=1)
+               Buffers: shared hit=95
+         ->  Seq Scan on orders_2026_12 orders_25 (actual time=0.007..0.060 rows=452 loops=1)
+               Buffers: shared hit=4
+         ->  Seq Scan on orders_2027_01 orders_26 (actual time=0.003..0.003 rows=0 loops=1)
+         ->  Seq Scan on orders_2027_02 orders_27 (actual time=0.005..0.005 rows=0 loops=1)
+         ->  Seq Scan on orders_2027_03 orders_28 (actual time=0.002..0.002 rows=0 loops=1)
+         ->  Seq Scan on orders_2027_04 orders_29 (actual time=0.002..0.002 rows=0 loops=1)
+         ->  Seq Scan on orders_2027_05 orders_30 (actual time=0.002..0.002 rows=0 loops=1)
+         ->  Seq Scan on orders_2027_06 orders_31 (actual time=0.002..0.002 rows=0 loops=1)
+         ->  Seq Scan on orders_2027_07 orders_32 (actual time=0.002..0.002 rows=0 loops=1)
+         ->  Seq Scan on orders_2027_08 orders_33 (actual time=0.002..0.002 rows=0 loops=1)
+         ->  Seq Scan on orders_2027_09 orders_34 (actual time=0.001..0.001 rows=0 loops=1)
+         ->  Seq Scan on orders_2027_10 orders_35 (actual time=0.003..0.003 rows=0 loops=1)
+         ->  Seq Scan on orders_2027_11 orders_36 (actual time=0.002..0.002 rows=0 loops=1)
+         ->  Seq Scan on orders_2027_12 orders_37 (actual time=0.001..0.001 rows=0 loops=1)
+         ->  Seq Scan on orders_default orders_38 (actual time=0.001..0.002 rows=0 loops=1)
+ Planning:
+   Buffers: shared hit=52
+ Planning Time: 0.434 ms
+ Execution Time: 76.006 ms
+(71 rows)
+
+ROLLBACK
+
+=== Transaction annulée : commandes fictives supprimées, index d origine conservé ===
+ commandes_apres_rollback 
+--------------------------
+                     3162
+(1 row)
+

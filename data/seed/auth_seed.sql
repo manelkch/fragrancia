@@ -10,15 +10,15 @@ INSERT INTO auth.roles (id, name, description) VALUES
 (3, 'analyst', 'Équipe BI et marketing : lecture seule'),
 (4, 'logistics', 'Équipe logistique : lire les commandes, mettre à jour stocks et entrepôts'),
 (5, 'service_account', 'Compte technique utilisé entre services');
-INSERT INTO auth.users (id, email, password_hash, is_active, create_at) VALUES (1, 'admin@fragrancia.test', crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());
+INSERT INTO auth.users (id, email, password_hash, is_active, created_at) VALUES (1, 'admin@fragrancia.test', crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());
 INSERT INTO auth.user_roles (user_id, role_id) VALUES (1, 1);
-INSERT INTO auth.users (id, email, password_hash, is_active, create_at) VALUES (2, 'catalog@fragrancia.test', crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());
+INSERT INTO auth.users (id, email, password_hash, is_active, created_at) VALUES (2, 'catalog@fragrancia.test', crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());
 INSERT INTO auth.user_roles (user_id, role_id) VALUES (2, 2);
-INSERT INTO auth.users (id, email, password_hash, is_active, create_at) VALUES (3, 'analyst@fragrancia.test', crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());
+INSERT INTO auth.users (id, email, password_hash, is_active, created_at) VALUES (3, 'analyst@fragrancia.test', crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());
 INSERT INTO auth.user_roles (user_id, role_id) VALUES (3, 3);
-INSERT INTO auth.users (id, email, password_hash, is_active, create_at) VALUES (4, 'logistics@fragrancia.test', crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());
+INSERT INTO auth.users (id, email, password_hash, is_active, created_at) VALUES (4, 'logistics@fragrancia.test', crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());
 INSERT INTO auth.user_roles (user_id, role_id) VALUES (4, 4);
-INSERT INTO auth.users (id, email, password_hash, is_active, create_at) VALUES (5, 'svc-orders@fragrancia.test', crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());
+INSERT INTO auth.users (id, email, password_hash, is_active, created_at) VALUES (5, 'svc-orders@fragrancia.test', crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());
 INSERT INTO auth.user_roles (user_id, role_id) VALUES (5, 5);
 DO $$ BEGIN PERFORM setval(pg_get_serial_sequence('auth.users', 'id'), (SELECT MAX(id) FROM auth.users)); END $$;
 DO $$ BEGIN PERFORM setval(pg_get_serial_sequence('auth.roles', 'id'), (SELECT MAX(id) FROM auth.roles)); END $$;

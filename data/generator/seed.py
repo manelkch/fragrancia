@@ -525,7 +525,7 @@ def main():
     ]
     role_id = {n: i + 1 for i, (n, _) in enumerate(ROLES)}
     for i, (email, role) in enumerate(DEMO_USERS):
-        auth.append(f"INSERT INTO auth.users (id, email, password_hash, is_active, create_at) VALUES "
+        auth.append(f"INSERT INTO auth.users (id, email, password_hash, is_active, created_at) VALUES "
                     f"({i + 1}, {sql_str(email)}, crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());")
         auth.append(f"INSERT INTO auth.user_roles (user_id, role_id) VALUES ({i + 1}, {role_id[role]});")
     auth += ["DO $$ BEGIN PERFORM setval(pg_get_serial_sequence('auth.users', 'id'), (SELECT MAX(id) FROM auth.users)); END $$;",

@@ -4,45 +4,45 @@ Généré automatiquement par le pipeline (`render_docs.py`). Ne pas modifier à
 
 | Jeu de données | Zone | Format | Source / amont | Responsable | Lignes | Version Delta | Mis à jour (UTC) | Données perso |
 |---|---|---|---|---|---|---|---|---|
-| `raw.files.ebay/mens_perfume` | raw | parquet | file:ebay/ebay_mens_perfume.csv | Équipe Data (lake) | 1000 |  | 2026-12-08 10:38 | non |
-| `raw.files.ebay/womens_perfume` | raw | parquet | file:ebay/ebay_womens_perfume.csv | Équipe Data (lake) | 1000 |  | 2026-12-08 10:38 | non |
-| `raw.files.olist/order_items` | raw | parquet | file:olist/olist_order_items_dataset.csv | Équipe Data (lake) | 112650 |  | 2026-12-08 10:38 | non |
-| `raw.files.olist/order_payments` | raw | parquet | file:olist/olist_order_payments_dataset.csv | Équipe Data (lake) | 103886 |  | 2026-12-08 10:38 | non |
-| `raw.files.olist/order_reviews` | raw | parquet | file:olist/olist_order_reviews_dataset.csv | Équipe Data (lake) | 100000 |  | 2026-12-08 10:38 | non |
-| `raw.files.olist/orders` | raw | parquet | file:olist/olist_orders_dataset.csv | Équipe Data (lake) | 99441 |  | 2026-12-08 10:38 | non |
-| `raw.files.olist/products` | raw | parquet | file:olist/olist_products_dataset.csv | Équipe Data (lake) | 32951 |  | 2026-12-08 10:38 | non |
-| `raw.files.parfumo/perfumes` | raw | parquet | file:parfumo_data_clean.csv | Équipe Data (lake) | 59325 |  | 2026-12-08 10:38 | non |
-| `raw.kafka.events` | raw | parquet | kafka:fragrancia.stock-events, kafka:fragrancia.delivery-events | Équipe Stock & Logistique | 400 |  | 2026-12-08 10:39 | non |
-| `raw.mongo.catalog` | raw | parquet | mongodb:market.catalog | Équipe Catalogue | 2000 |  | 2026-12-08 10:38 | non |
-| `raw.postgres.inventory/reservations` | raw | parquet | postgresql:inventory.reservations | Équipe Stock & Logistique | 0 |  | 2026-12-08 10:37 | non |
-| `raw.postgres.inventory/stock` | raw | parquet | postgresql:inventory.stock | Équipe Stock & Logistique | 2000 |  | 2026-12-08 10:37 | non |
-| `raw.postgres.inventory/warehouses` | raw | parquet | postgresql:inventory.warehouses | Équipe Stock & Logistique | 4 |  | 2026-12-08 10:37 | non |
-| `raw.postgres.orders/customers` | raw | parquet | postgresql:orders.customers | Équipe Commandes | 3124 |  | 2026-12-08 10:37 | oui |
-| `raw.postgres.orders/order_items` | raw | parquet | postgresql:orders.order_items | Équipe Commandes | 3242 |  | 2026-12-08 10:37 | non |
-| `raw.postgres.orders/orders` | raw | parquet | postgresql:orders.orders | Équipe Commandes | 3162 |  | 2026-12-08 10:37 | non |
-| `raw.postgres.payments/payments` | raw | parquet | postgresql:payments.payments | Équipe Paiement | 3162 |  | 2026-12-08 10:37 | non |
-| `staging.catalog` | staging | delta | raw.mongo.catalog | Équipe Catalogue | 2000 | 1 | 2026-12-08 10:39 | non |
-| `staging.customers` | staging | delta | raw.postgres.orders/customers | Équipe Commandes | 3124 | 1 | 2026-12-08 10:38 | non |
-| `staging.delivery_events` | staging | delta | raw.kafka.events | Équipe Stock & Logistique | 109 | 1 | 2026-12-08 10:39 | non |
-| `staging.order_items` | staging | delta | raw.postgres.orders/order_items | Équipe Commandes | 3242 | 1 | 2026-12-08 10:38 | non |
-| `staging.orders` | staging | delta | raw.postgres.orders/orders | Équipe Commandes | 3162 | 1 | 2026-12-08 10:38 | non |
-| `staging.payments` | staging | delta | raw.postgres.payments/payments | Équipe Paiement | 3162 | 1 | 2026-12-08 10:38 | non |
-| `staging.stock` | staging | delta | raw.postgres.inventory/stock | Équipe Stock & Logistique | 2000 | 1 | 2026-12-08 10:39 | non |
-| `staging.stock_events` | staging | delta | raw.kafka.events | Équipe Stock & Logistique | 291 | 1 | 2026-12-08 10:39 | non |
-| `staging.warehouses` | staging | delta | raw.postgres.inventory/warehouses | Équipe Stock & Logistique | 4 | 1 | 2026-12-08 10:39 | non |
-| `curated.deliveries_latest` | curated | delta | staging.delivery_events | Équipe Stock & Logistique | 104 | 48 | 2026-12-08 10:39 | non |
-| `curated.dim_product` | curated | delta | staging.catalog | Équipe Catalogue | 2000 | 1 | 2026-12-08 10:39 | non |
-| `curated.fact_order_items` | curated | delta | staging.order_items, curated.fact_orders, curated.dim_product | Équipe Commandes | 3242 | 1 | 2026-12-08 10:39 | non |
-| `curated.fact_orders` | curated | delta | staging.orders, staging.order_items, staging.payments, staging.customers | Équipe Commandes | 3162 | 1 | 2026-12-08 10:39 | non |
-| `curated.stock_levels` | curated | delta | staging.stock, staging.warehouses | Équipe Stock & Logistique | 2000 | 1 | 2026-12-08 10:40 | non |
-| `consumption.alerts_current` | consumption | delta | consumption.warehouse_fill_rate_live | Équipe Stock & Logistique | 1 | 79 | 2026-12-08 10:39 | non |
-| `consumption.payment_health_daily` | consumption | delta | staging.payments | Équipe Paiement | 563 | 1 | 2026-12-08 10:41 | non |
-| `consumption.sales_by_brand_month` | consumption | delta | curated.fact_order_items | Équipe BI & Marketing | 1287 | 1 | 2026-12-08 10:40 | non |
-| `consumption.sales_daily` | consumption | delta | curated.fact_orders | Équipe BI & Marketing | 578 | 1 | 2026-12-08 10:40 | non |
-| `consumption.stock_risk` | consumption | delta | curated.stock_levels, curated.fact_order_items | Équipe Stock & Logistique | 2000 | 1 | 2026-12-08 10:40 | non |
-| `consumption.top_products_30d` | consumption | delta | curated.fact_order_items | Équipe BI & Marketing | 50 | 1 | 2026-12-08 10:40 | non |
-| `consumption.warehouse_fill_rate` | consumption | delta | curated.stock_levels | Équipe Stock & Logistique | 4 | 1 | 2026-12-08 10:40 | non |
-| `consumption.warehouse_fill_rate_live` | consumption | delta | curated.stock_levels, staging.stock_events | Équipe Stock & Logistique | 4 | 79 | 2026-12-08 10:39 | non |
+| `raw.files.ebay/mens_perfume` | raw | parquet | file:ebay/ebay_mens_perfume.csv | Équipe Data (lake) | 1000 |  | 2026-12-08 13:21 | non |
+| `raw.files.ebay/womens_perfume` | raw | parquet | file:ebay/ebay_womens_perfume.csv | Équipe Data (lake) | 1000 |  | 2026-12-08 13:21 | non |
+| `raw.files.olist/order_items` | raw | parquet | file:olist/olist_order_items_dataset.csv | Équipe Data (lake) | 112650 |  | 2026-12-08 13:21 | non |
+| `raw.files.olist/order_payments` | raw | parquet | file:olist/olist_order_payments_dataset.csv | Équipe Data (lake) | 103886 |  | 2026-12-08 13:21 | non |
+| `raw.files.olist/order_reviews` | raw | parquet | file:olist/olist_order_reviews_dataset.csv | Équipe Data (lake) | 100000 |  | 2026-12-08 13:21 | non |
+| `raw.files.olist/orders` | raw | parquet | file:olist/olist_orders_dataset.csv | Équipe Data (lake) | 99441 |  | 2026-12-08 13:20 | non |
+| `raw.files.olist/products` | raw | parquet | file:olist/olist_products_dataset.csv | Équipe Data (lake) | 32951 |  | 2026-12-08 13:21 | non |
+| `raw.files.parfumo/perfumes` | raw | parquet | file:parfumo_data_clean.csv | Équipe Data (lake) | 59325 |  | 2026-12-08 13:21 | non |
+| `raw.kafka.events` | raw | parquet | kafka:fragrancia.stock-events, kafka:fragrancia.delivery-events | Équipe Stock & Logistique | 2678 |  | 2026-12-08 13:09 | non |
+| `raw.mongo.catalog` | raw | parquet | mongodb:market.catalog | Équipe Catalogue | 2000 |  | 2026-12-08 13:20 | non |
+| `raw.postgres.inventory/reservations` | raw | parquet | postgresql:inventory.reservations | Équipe Stock & Logistique | 0 |  | 2026-12-08 13:20 | non |
+| `raw.postgres.inventory/stock` | raw | parquet | postgresql:inventory.stock | Équipe Stock & Logistique | 2000 |  | 2026-12-08 13:20 | non |
+| `raw.postgres.inventory/warehouses` | raw | parquet | postgresql:inventory.warehouses | Équipe Stock & Logistique | 4 |  | 2026-12-08 13:20 | non |
+| `raw.postgres.orders/customers` | raw | parquet | postgresql:orders.customers | Équipe Commandes | 3124 |  | 2026-12-08 13:20 | oui |
+| `raw.postgres.orders/order_items` | raw | parquet | postgresql:orders.order_items | Équipe Commandes | 3242 |  | 2026-12-08 13:20 | non |
+| `raw.postgres.orders/orders` | raw | parquet | postgresql:orders.orders | Équipe Commandes | 3162 |  | 2026-12-08 13:20 | non |
+| `raw.postgres.payments/payments` | raw | parquet | postgresql:payments.payments | Équipe Paiement | 3162 |  | 2026-12-08 13:20 | non |
+| `staging.catalog` | staging | delta | raw.mongo.catalog | Équipe Catalogue | 2000 | 2 | 2026-12-08 13:22 | non |
+| `staging.customers` | staging | delta | raw.postgres.orders/customers | Équipe Commandes | 3124 | 2 | 2026-12-08 13:21 | non |
+| `staging.delivery_events` | staging | delta | raw.kafka.events | Équipe Stock & Logistique | 760 | 4 | 2026-12-08 13:09 | non |
+| `staging.order_items` | staging | delta | raw.postgres.orders/order_items | Équipe Commandes | 3242 | 2 | 2026-12-08 13:21 | non |
+| `staging.orders` | staging | delta | raw.postgres.orders/orders | Équipe Commandes | 3162 | 2 | 2026-12-08 13:21 | non |
+| `staging.payments` | staging | delta | raw.postgres.payments/payments | Équipe Paiement | 3162 | 2 | 2026-12-08 13:21 | non |
+| `staging.stock` | staging | delta | raw.postgres.inventory/stock | Équipe Stock & Logistique | 2000 | 2 | 2026-12-08 13:22 | non |
+| `staging.stock_events` | staging | delta | raw.kafka.events | Équipe Stock & Logistique | 1892 | 6 | 2026-12-08 13:09 | non |
+| `staging.warehouses` | staging | delta | raw.postgres.inventory/warehouses | Équipe Stock & Logistique | 4 | 2 | 2026-12-08 13:21 | non |
+| `curated.deliveries_latest` | curated | delta | staging.delivery_events | Équipe Stock & Logistique | 669 | 274 | 2026-12-08 13:09 | non |
+| `curated.dim_product` | curated | delta | staging.catalog | Équipe Catalogue | 2000 | 2 | 2026-12-08 13:22 | non |
+| `curated.fact_order_items` | curated | delta | staging.order_items, curated.fact_orders, curated.dim_product | Équipe Commandes | 3242 | 2 | 2026-12-08 13:22 | non |
+| `curated.fact_orders` | curated | delta | staging.orders, staging.order_items, staging.payments, staging.customers | Équipe Commandes | 3162 | 2 | 2026-12-08 13:22 | non |
+| `curated.stock_levels` | curated | delta | staging.stock, staging.warehouses | Équipe Stock & Logistique | 2000 | 2 | 2026-12-08 13:22 | non |
+| `consumption.alerts_current` | consumption | delta | consumption.warehouse_fill_rate_live | Équipe Stock & Logistique | 2 | 305 | 2026-12-08 13:09 | non |
+| `consumption.payment_health_daily` | consumption | delta | staging.payments | Équipe Paiement | 563 | 2 | 2026-12-08 13:23 | non |
+| `consumption.sales_by_brand_month` | consumption | delta | curated.fact_order_items | Équipe BI & Marketing | 1287 | 2 | 2026-12-08 13:22 | non |
+| `consumption.sales_daily` | consumption | delta | curated.fact_orders | Équipe BI & Marketing | 578 | 2 | 2026-12-08 13:22 | non |
+| `consumption.stock_risk` | consumption | delta | curated.stock_levels, curated.fact_order_items | Équipe Stock & Logistique | 2000 | 2 | 2026-12-08 13:23 | non |
+| `consumption.top_products_30d` | consumption | delta | curated.fact_order_items | Équipe BI & Marketing | 50 | 2 | 2026-12-08 13:22 | non |
+| `consumption.warehouse_fill_rate` | consumption | delta | curated.stock_levels | Équipe Stock & Logistique | 4 | 4 | 2026-12-08 13:23 | non |
+| `consumption.warehouse_fill_rate_live` | consumption | delta | curated.stock_levels, staging.stock_events | Équipe Stock & Logistique | 4 | 305 | 2026-12-08 13:09 | non |
 
 ## Colonnes par jeu de données
 

@@ -2,11 +2,11 @@
 name: fragrancia
 
 # Connexion PostgreSQL commune aux services du volet 3 (valeurs lues dans .env, jamais écrites ici).
+# Chaque service se connecte avec SON rôle (orders_svc, payments_svc…), limité à son schéma (volet 1) :
+# le superutilisateur n'est jamais transmis aux services.
 x-postgres-env: &postgres-env
   POSTGRES_HOST: postgres
   POSTGRES_DB: ${POSTGRES_DB}
-  POSTGRES_USER: ${POSTGRES_USER}
-  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
 
 services:
   postgres:
@@ -31,6 +31,12 @@ services:
       - type: bind
         source: ./db/postgreSQL/volet2-lake-role.sh
         target: /docker-entrypoint-initdb.d/03-lake-role.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./db/postgreSQL/volet1-service-roles.sh
+        target: /docker-entrypoint-initdb.d/04-service-roles.sh
         read_only: true
         bind:
           create_host_path: false
@@ -79,6 +85,44 @@ services:
     ports: ["9000:9000", "9001:9001"]
     volumes:
       - minio-data:/data
+
+  # ---------------- Volet 1 : sauvegardes et tests de restauration ----------------
+  # À la demande (profil backup). Fichiers dans ./backups (exclu de Git : données personnelles).
+  #   docker compose --profile backup run --rm pg-backup backup | verify
+  #   docker compose --profile backup run --rm mongo-backup backup | verify
+  pg-backup:
+    image: postgres:16
+    container_name: fragrancia-pg-backup
+    profiles: ["backup"]
+    entrypoint: ["sh", "/scripts/postgres_backup.sh"]
+    command: ["backup"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      BACKUP_DIR: /backups
+    volumes:
+      - ./db/backup:/scripts:ro
+      - ./backups:/backups
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  mongo-backup:
+    image: mongo:7
+    container_name: fragrancia-mongo-backup
+    profiles: ["backup"]
+    entrypoint: ["sh", "/scripts/mongo_backup.sh"]
+    command: ["backup"]
+    environment:
+      MONGO_HOST: mongo
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      BACKUP_DIR: /backups
+    volumes:
+      - ./db/backup:/scripts:ro
+      - ./backups:/backups
+    depends_on: [mongo]
 
   # ---------------- Volet 2 : data lake (MinIO + Delta + Spark) ----------------
   # Crée les 4 zones du lake (un bucket par zone). Le raw est versionné : un fichier écrasé reste récupérable.
@@ -187,6 +231,8 @@ services:
     container_name: fragrancia-auth
     environment:
       <<: *postgres-env
+      POSTGRES_USER: auth_svc
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD manquant dans .env}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
     depends_on:
       postgres: { condition: service_healthy }
@@ -209,6 +255,8 @@ services:
     container_name: fragrancia-inventory
     environment:
       <<: *postgres-env
+      POSTGRES_USER: inventory_svc
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:?INVENTORY_DB_PASSWORD manquant dans .env}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
     depends_on:
       postgres: { condition: service_healthy }
@@ -219,6 +267,8 @@ services:
     container_name: fragrancia-payments
     environment:
       <<: *postgres-env
+      POSTGRES_USER: payments_svc
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD:?PAYMENTS_DB_PASSWORD manquant dans .env}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
     depends_on:
       postgres: { condition: service_healthy }
@@ -229,6 +279,8 @@ services:
     container_name: fragrancia-orders
     environment:
       <<: *postgres-env
+      POSTGRES_USER: orders_svc
+      POSTGRES_PASSWORD: ${ORDERS_DB_PASSWORD:?ORDERS_DB_PASSWORD manquant dans .env}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
       AUTH_URL: http://auth:8000
       CATALOG_URL: http://catalog:8000

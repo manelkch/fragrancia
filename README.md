@@ -49,9 +49,16 @@ suffit pas (matrice des droits des consignes) ; chaque refus est écrit dans les
 Paiement et Catalogue avec le compte technique `svc-orders@fragrancia.test` (rôle `service_account`).
 Documentation interactive d'un service lancé : `http://localhost:<port>/docs`.
 
+## Volet 1 : stockage des données
+
+Contraintes, index, commandes partitionnées par mois, un rôle PostgreSQL par service, sauvegardes testées.
+Tout est décrit, avec les commandes de démo, dans [`docs/volet1/README.md`](docs/volet1/README.md).
+Nécessite `ORDERS_DB_PASSWORD`, `PAYMENTS_DB_PASSWORD`, `INVENTORY_DB_PASSWORD` et `AUTH_DB_PASSWORD` dans `.env`.
+
 ## Volet 2 : data lake (MinIO + Delta + Spark)
 
 Zones `raw → staging → curated → consumption` sur MinIO. Mode d'emploi : [`lake/README.md`](lake/README.md) ·
 architecture : [`docs/lake/architecture.md`](docs/lake/architecture.md) · choix : [ADR-005](docs/adr/ADR-005-lakehouse-minio-delta-spark.md).
 Nécessite `LAKE_DB_PASSWORD` et `PII_SALT` dans `.env`. Lancer le pipeline :
-`docker compose --profile lake run --rm lake-batch`.
+`docker compose --profile lake run --rm lake-batch`. Streaming Kafka → lake : `docker compose --profile lake up -d lake-stream`
+(contrat des événements : [`contracts/events.md`](contracts/events.md), [ADR-006](docs/adr/ADR-006-streaming-kafka-lake.md)).
