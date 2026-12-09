@@ -142,9 +142,11 @@ class Simulator:
                 return items
         return [min(pool, key=lambda p: p.price_cents)] if max_total else sorted(pool, key=lambda p: -p.price_cents)[:3]
 
-    def session(self, abandon: bool, max_total: int | None = PAYMENT_LIMIT_CENTS - 10_000,
+    def session(self, abandon: bool, max_total: int | None = 25_000,
                 min_total: int | None = None) -> None:
-        """Une visite : produits vus, ajouts au panier, puis commande via l'API (ou abandon)."""
+        """Une visite : produits vus, ajouts au panier, puis commande via l'API (ou abandon).
+        Paniers ordinaires sous 250 € : les abandons du trafic normal restent sous le seuil de l'alerte (300 €),
+        seuls les scénarios `carts` (au-dessus) et `fraud` (plus de 500 €) produisent des paniers exceptionnels."""
         sid, customer = f"s-{uuid.uuid4().hex[:12]}", self.rng.randint(1, self.customers)
         basket = self._basket(max_total, min_total)
         for p in self.rng.sample(self.catalog, min(len(self.catalog), self.rng.randint(1, 4))):
