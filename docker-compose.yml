@@ -41,6 +41,18 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ./db/postgreSQL/volet4.sql
+        target: /docker-entrypoint-initdb.d/05-volet4.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./db/postgreSQL/volet4-roles.sh
+        target: /docker-entrypoint-initdb.d/06-volet4-roles.sh
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U \"$${POSTGRES_USER:-postgres}\" -d postgres"]
       interval: 5s
@@ -319,6 +331,18 @@ services:
       postgres: { condition: service_healthy }
     restart: unless-stopped
 
+  dashboard:
+    build: { context: ./services, dockerfile: dashboard/Dockerfile }
+    container_name: fragrancia-dashboard
+    environment:
+      <<: *postgres-env
+      POSTGRES_USER: dashboard_reader
+      POSTGRES_PASSWORD: ${DASHBOARD_DB_PASSWORD:?DASHBOARD_DB_PASSWORD manquant dans .env}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
   gateway:
     image: traefik:v3.3
     container_name: fragrancia-gateway
@@ -329,8 +353,74 @@ services:
     volumes:
       - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
       - ./gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
-    depends_on: [auth, catalog, inventory, payments, orders]
+    depends_on: [auth, catalog, inventory, payments, orders, dashboard]
     restart: unless-stopped
+
+  # ---------------- Volet 4 : temps réel ----------------
+  # Services -> outbox (même transaction que la commande) -> outbox-relay -> Kafka -> realtime (Spark Structured
+  # Streaming) -> PostgreSQL schéma realtime -> dashboard (API) et Grafana. Voir realtime/README.md et ADR-009.
+
+  outbox-relay:
+    build: { context: ./realtime }
+    container_name: fragrancia-outbox-relay
+    command: ["python", "-m", "fragrancia_realtime.outbox_relay"]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: outbox_relay
+      POSTGRES_PASSWORD: ${OUTBOX_RELAY_DB_PASSWORD:?OUTBOX_RELAY_DB_PASSWORD manquant dans .env}
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_started }
+    restart: unless-stopped
+
+  realtime:
+    build: { context: ./realtime }
+    container_name: fragrancia-realtime
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: realtime_svc
+      POSTGRES_PASSWORD: ${REALTIME_DB_PASSWORD:?REALTIME_DB_PASSWORD manquant dans .env}
+      KAFKA_BOOTSTRAP: kafka:9092
+      SPARK_DRIVER_MEMORY: 1g
+      # Paniers : 30 min sans activité en production ; raccourci pour que la démo tienne dans la soutenance.
+      CART_SESSION_GAP: ${CART_SESSION_GAP:-2 minutes}
+    volumes:
+      - realtime-checkpoints:/checkpoints   # point de reprise des flux : survit à l'arrêt du conteneur
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_started }
+    restart: unless-stopped
+
+  # Trafic de démonstration, à la demande (voir realtime/README.md) :
+  #   docker compose run --rm realtime-simulator traffic --duration 600
+  #   docker compose run --rm realtime-simulator rush | fraud | spike | carts | dirty
+  realtime-simulator:
+    build: { context: ./realtime }
+    container_name: fragrancia-realtime-simulator
+    profiles: ["tools"]
+    entrypoint: ["python", "-m", "fragrancia_realtime.simulator"]
+    environment:
+      GATEWAY_URL: http://gateway:80
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on: [gateway, kafka]
+
+  # Vérification exactly-once après la démo de panne : docker compose run --rm realtime-check
+  realtime-check:
+    build: { context: ./realtime }
+    container_name: fragrancia-realtime-check
+    profiles: ["tools"]
+    entrypoint: ["python", "-m", "fragrancia_realtime.check"]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: realtime_svc
+      POSTGRES_PASSWORD: ${REALTIME_DB_PASSWORD:?REALTIME_DB_PASSWORD manquant dans .env}
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on: [kafka]
 
   # ---------------- Volet 3 : observabilité ----------------
   prometheus:
@@ -351,6 +441,9 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/fragrancia.json
+      # Volet 4 : source PostgreSQL (alertes, chiffres du jour) en lecture seule, rôle dashboard_reader
+      POSTGRES_DB: ${POSTGRES_DB}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?DASHBOARD_DB_PASSWORD manquant dans .env}
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -368,3 +461,4 @@ volumes:
   mongo-data:
   minio-data:
   kafka-data:
+  realtime-checkpoints:

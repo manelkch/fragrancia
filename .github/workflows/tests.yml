@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false            # un service en échec n'arrête pas les autres : on voit tout
       matrix:
-        service: [auth, catalog, inventory, orders, payments]
+        service: [auth, catalog, inventory, orders, payments, dashboard]
     env:
       # Pas de .env sur GitHub. Valeurs de TEST uniquement (aucun secret) : config.py exige ces variables,
       # puis les conftest les remplacent par celles de la base jetable.
@@ -55,7 +55,7 @@ jobs:
       - name: Valider les contrats OpenAPI
         run: |
           pip install openapi-spec-validator
-          openapi-spec-validator contracts/auth.yaml contracts/inventory.yaml contracts/orders.yaml contracts/payments.yaml
+          openapi-spec-validator contracts/auth.yaml contracts/inventory.yaml contracts/orders.yaml contracts/payments.yaml contracts/dashboard.yaml
 
       - name: Valider docker-compose.yml (variables factices)
         run: |
@@ -81,3 +81,7 @@ jobs:
           MINIO_ROOT_PASSWORD: x
           MINIO_LAKE_READER_USER: x
           MINIO_LAKE_READER_PASSWORD: x
+          # Volet 4 : relais de l'outbox, job Spark temps réel, tableau de bord
+          OUTBOX_RELAY_DB_PASSWORD: x
+          REALTIME_DB_PASSWORD: x
+          DASHBOARD_DB_PASSWORD: x

@@ -47,12 +47,13 @@ def decrement_if_available(conn, product_id, quantity) -> dict | None:
     ).fetchone()
 
 
-def increment(conn, product_id, quantity) -> None:
-    conn.execute(
+def increment(conn, product_id, quantity) -> dict | None:
+    return conn.execute(
         """
         UPDATE inventory.stock
         SET quantity = quantity + %s
         WHERE product_id = %s
+        RETURNING product_id, warehouse_id, quantity
         """,
         (quantity, product_id)
-    )
+    ).fetchone()

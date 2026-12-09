@@ -114,3 +114,44 @@ def test_un_service_lit_ses_propres_tables_mais_n_efface_rien(connect_as, role, 
     assert c.execute(f"SELECT count(*) FROM {propre_table}").fetchone()[0] > 0
     with pytest.raises(errors.InsufficientPrivilege):
         c.execute(f"DELETE FROM {propre_table} WHERE false")
+
+
+# ------------------------------------------------------------------ volet 4 : rôles du temps réel
+
+def test_un_service_ecrit_dans_son_outbox(connect_as):
+    c = connect_as("orders_svc", ROLE_PASSWORDS["ORDERS_DB_PASSWORD"])
+    c.execute("INSERT INTO orders.outbox (event_id, topic, event_key, event_type, payload) "
+              "VALUES (gen_random_uuid(), 't', 'k', 'ORDER_CREATED', '{}')")
+    c.rollback()
+    with pytest.raises(errors.InsufficientPrivilege):
+        connect_as("orders_svc", ROLE_PASSWORDS["ORDERS_DB_PASSWORD"]).execute("SELECT count(*) FROM inventory.outbox")
+
+
+def test_le_relais_ne_voit_que_les_outbox(connect_as):
+    c = connect_as("outbox_relay", ROLE_PASSWORDS["OUTBOX_RELAY_DB_PASSWORD"])
+    c.execute("SELECT count(*) FROM orders.outbox").fetchone()
+    c.execute("UPDATE inventory.outbox SET published_at = now() WHERE false")
+    with pytest.raises(errors.InsufficientPrivilege):
+        c.execute("UPDATE orders.outbox SET payload = '{}' WHERE false")     # seule published_at est modifiable
+    c.rollback()
+    with pytest.raises(errors.InsufficientPrivilege):
+        c.execute("SELECT count(*) FROM orders.orders")
+
+
+def test_le_job_spark_n_ecrit_que_dans_realtime(connect_as):
+    c = connect_as("realtime_svc", ROLE_PASSWORDS["REALTIME_DB_PASSWORD"])
+    c.execute("INSERT INTO realtime.batch_log (query_name, batch_id, rows_written) VALUES ('t', 1, 0)")
+    c.rollback()
+    with pytest.raises(errors.InsufficientPrivilege):
+        c.execute("SELECT count(*) FROM orders.orders")
+
+
+def test_le_tableau_de_bord_lit_sans_jamais_ecrire(connect_as):
+    c = connect_as("dashboard_reader", ROLE_PASSWORDS["DASHBOARD_DB_PASSWORD"])
+    assert c.execute("SELECT count(*) FROM inventory.stock").fetchone()[0] > 0
+    c.execute("SELECT count(*) FROM realtime.alerts")
+    with pytest.raises(errors.InsufficientPrivilege):
+        c.execute("DELETE FROM realtime.alerts WHERE false")
+    c.rollback()
+    with pytest.raises(errors.InsufficientPrivilege):
+        c.execute("SELECT count(*) FROM inventory.reservations")

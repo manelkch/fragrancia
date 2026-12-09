@@ -1,3 +1,4 @@
+from fragrancia_common.outbox import ORDER_TOPIC, add_event
 from prometheus_client import Counter
 
 from app.clients import catalog_client, inventory_client, payment_client
@@ -28,13 +29,25 @@ def list_orders(limit: int, status: str | None) -> list[dict]:
 # Métrique métier : commandes terminées, par statut final (PAID, PAYMENT_FAILED, CANCELLED).
 ORDERS_FINISHED = Counter("orders_finished_total", "Commandes terminées par statut final", ["status"])
 
+# Volet 4 : événement publié pour chaque étape de la commande (outbox, même transaction que la commande).
+STATUS_EVENTS = {"PAID": "ORDER_PAID", "PAYMENT_FAILED": "ORDER_PAYMENT_FAILED", "CANCELLED": "ORDER_CANCELLED"}
+
+
+def _publish(conn, event_type: str, order: dict, item_count: int) -> None:
+    add_event(conn, "orders", ORDER_TOPIC, str(order["id"]), event_type, {
+        "order_id": order["id"], "customer_id": order["customer_id"],
+        "total_cents": order["total_cents"], "item_count": item_count,
+    })
+
 
 def _set_status(order_id: int, status: str) -> dict:
     ORDERS_FINISHED.labels(status).inc()
     with get_connection() as conn:
         with conn.transaction():
             order_repo.update_status(conn, order_id, status)
-            return _load(conn, order_id)
+            order = _load(conn, order_id)
+            _publish(conn, STATUS_EVENTS[status], order, sum(i["quantity"] for i in order["items"]))
+            return order
 
 
 def _find_existing(key: str) -> dict | None:
@@ -58,6 +71,7 @@ def _create_pending(key: str, customer_id: int, lines: list[tuple[int, int, int]
             for product_id, quantity, price in lines:
                 order_repo.insert_item(conn, order["id"], product_id, quantity, price)
             idem_repo.insert(conn, key, order["id"])
+            _publish(conn, "ORDER_CREATED", order, sum(quantity for _, quantity, _ in lines))
             return _load(conn, order["id"]), True
 
 

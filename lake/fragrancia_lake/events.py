@@ -8,7 +8,8 @@ from fragrancia_lake.quality import Rule, between, not_null, one_of
 TOPIC_STOCK = "fragrancia.stock-events"
 TOPIC_DELIVERY = "fragrancia.delivery-events"
 
-STOCK_EVENT_TYPES = ("RECEIVED", "SHIPPED", "ADJUSTED")
+# RESERVED / RELEASED : publiés par le service Stock (outbox, volet 4) quand une commande réserve ou rend du stock.
+STOCK_EVENT_TYPES = ("RECEIVED", "SHIPPED", "ADJUSTED", "RESERVED", "RELEASED")
 DELIVERY_STATUSES = ("SHIPPED", "IN_TRANSIT", "DELAYED", "DELIVERED", "RETURNED")
 
 

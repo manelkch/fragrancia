@@ -30,3 +30,44 @@ groups:
           severity: warning
         annotations:
           summary: "Service {{ $labels.service }} : plus de 5 % d'erreurs 5xx"
+
+  # Volet 4 : surveillance du flux Kafka (cibles de l'énoncé pour le rôle admin : lag < 1 000 messages,
+  # délai panne -> alerte < 10 s, taux d'erreur < 1 %).
+  - name: fragrancia-temps-reel
+    rules:
+      - alert: FluxTempsReelArrete
+        # Prometheus lit le job toutes les 5 s : 5 s sans réponse = au plus 10 s entre la panne et l'alerte.
+        expr: up{job="realtime"} == 0 or max(realtime_query_active) < 1
+        for: 5s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Job temps réel arrêté : les chiffres et les alertes de l'écran ne bougent plus"
+
+      - alert: LagKafkaEleve
+        expr: max by (query) (realtime_kafka_lag_messages) > 1000
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Flux {{ $labels.query }} : {{ $value }} messages Kafka en retard (cible < 1 000)"
+
+      - alert: MessagesRefuses
+        # Plus de 1 % des messages ne respectent pas le contrat (contracts/events.md) sur 5 minutes.
+        expr: >
+          sum(rate(realtime_rejected_events_total[5m]))
+          / clamp_min(sum(rate(realtime_events_total{query!="rejects"}[5m])), 1e-9) > 0.01
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Plus de 1 % de messages Kafka refusés (voir realtime.rejected_events)"
+
+      - alert: OutboxBloquee
+        # Des événements attendent dans les bases sans partir vers Kafka (relais arrêté ou Kafka en panne).
+        expr: max(outbox_pending_events) > 100 or up{job="outbox-relay"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox : des événements ne partent plus vers Kafka (relais ou Kafka indisponible)"

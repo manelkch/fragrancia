@@ -29,6 +29,7 @@ def test_db():
         with get_connection() as conn:
             conn.execute((SQL_DIR / "init.sql").read_text())
             conn.execute((SQL_DIR / "volet3.sql").read_text())
+            conn.execute((SQL_DIR / "volet4.sql").read_text())  # outbox des événements Kafka (volet 4)
         yield
 
 
@@ -37,7 +38,7 @@ def sample_data(test_db):
     assert config.POSTGRES_DB == "test", "Sécurité : les tests ne tournent que sur la base jetable"
     with get_connection() as conn:
         conn.execute(
-            "TRUNCATE inventory.reservations, inventory.stock, inventory.warehouses "
+            "TRUNCATE inventory.outbox, inventory.reservations, inventory.stock, inventory.warehouses "
             "RESTART IDENTITY CASCADE"
         )
         conn.execute(

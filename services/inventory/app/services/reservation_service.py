@@ -1,3 +1,5 @@
+from fragrancia_common.outbox import STOCK_TOPIC, add_event
+
 from app.db import get_connection
 from app.exceptions import InsufficientStock, ReservationNotFound
 from app.repositories import reservation_repository as res_repo
@@ -10,6 +12,15 @@ def _to_reservation(order_id: int, rows: list[dict]) -> dict:
         "status": rows[0]["status"],
         "items": [{"product_id": r["product_id"], "quantity": r["quantity"]} for r in rows],
     }
+
+
+def publish_stock_event(conn, event_type: str, stock: dict, delta: int, order_id: int | None = None) -> None:
+    """Volet 4 : mouvement de stock publié dans Kafka (outbox). Clé = entrepôt (même partition, donc dans l'ordre)."""
+    fields = {"product_id": stock["product_id"], "warehouse_id": stock["warehouse_id"],
+              "quantity_delta": delta, "quantity_after": stock["quantity"]}
+    if order_id is not None:
+        fields["order_id"] = order_id
+    add_event(conn, "inventory", STOCK_TOPIC, str(stock["warehouse_id"]), event_type, fields)
 
 
 def reserve(order_id: int, items: list[dict]) -> tuple[dict, bool]:
@@ -26,9 +37,11 @@ def reserve(order_id: int, items: list[dict]) -> tuple[dict, bool]:
 
             for product_id in sorted(wanted):
                 quantity = wanted[product_id]
-                if stock_repo.decrement_if_available(conn, product_id, quantity) is None:
+                stock = stock_repo.decrement_if_available(conn, product_id, quantity)
+                if stock is None:
                     raise InsufficientStock(product_id)
                 res_repo.insert(conn, order_id, product_id, quantity)
+                publish_stock_event(conn, "RESERVED", stock, -quantity, order_id)
 
             return _to_reservation(order_id, res_repo.find_by_order_id(conn, order_id)), True
 
@@ -45,8 +58,10 @@ def release(order_id: int) -> dict:
                 return _to_reservation(order_id, rows)
 
             for row in rows:
-                stock_repo.increment(conn, row["product_id"], row["quantity"])
-            
+                stock = stock_repo.increment(conn, row["product_id"], row["quantity"])
+                if stock is not None:
+                    publish_stock_event(conn, "RELEASED", stock, row["quantity"], order_id)
+
             res_repo.mark_released(conn, order_id)
 
             return _to_reservation(order_id, res_repo.find_by_order_id(conn, order_id))

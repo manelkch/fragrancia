@@ -1,0 +1,144 @@
+openapi: 3.1.0
+info:
+  title: Fragrancia - Service Dashboard
+  version: 1.0.0
+  description: >
+    Chiffres du jour et alertes en direct de l'onglet « Vue d'ensemble » (volet 4).
+    Les agrégats sont calculés en continu par Spark Structured Streaming à partir des événements Kafka
+    (schéma realtime de PostgreSQL) ; le stock restant est lu dans inventory.stock.
+    Lecture seule. Montants en centimes. Journée = fuseau Europe/Paris.
+
+servers:
+  - url: http://localhost:8080
+    description: via la gateway (jeton obligatoire)
+
+security:
+  - bearerAuth: []
+
+paths:
+  /v1/dashboard/summary:
+    get:
+      summary: Chiffres du jour, commandes heure par heure, produits bientôt en rupture, alertes
+      operationId: getDashboardSummary
+      description: Rôles autorisés (matrice des droits) - admin, catalog_manager, analyst, logistics.
+      parameters:
+        - name: alerts_limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: low_stock_limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      responses:
+        "200":
+          description: Tableau de bord du jour
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Summary"
+        "401":
+          description: Jeton absent, invalide ou expiré
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Rôle insuffisant (service_account)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /health:
+    get:
+      summary: État du service (base joignable)
+      operationId: health
+      security: []
+      responses:
+        "200":
+          description: Service et base joignables
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Summary:
+      type: object
+      required: [generated_at, day, timezone, kpis, orders_per_hour, low_stock, alerts]
+      properties:
+        generated_at: { type: string, format: date-time }
+        day: { type: string, format: date }
+        timezone: { type: string, examples: ["Europe/Paris"] }
+        freshness_seconds:
+          type: [number, "null"]
+          description: Âge du dernier événement de commande pris en compte (null si aucun aujourd'hui)
+        kpis: { $ref: "#/components/schemas/Kpis" }
+        orders_per_hour:
+          type: array
+          description: Une entrée par heure depuis minuit (heures sans commande comprises)
+          items: { $ref: "#/components/schemas/HourPoint" }
+        low_stock:
+          type: array
+          items: { $ref: "#/components/schemas/LowStock" }
+        alerts:
+          type: array
+          items: { $ref: "#/components/schemas/Alert" }
+
+    Kpis:
+      type: object
+      required: [orders, orders_paid, revenue_cents, average_basket_cents, payment_failed, orders_cancelled,
+                 abandoned_carts, stockout_rate_pct]
+      properties:
+        orders: { type: integer, description: Commandes créées aujourd'hui }
+        orders_paid: { type: integer }
+        revenue_cents: { type: integer, description: Chiffre d'affaires (commandes payées) }
+        average_basket_cents: { type: [integer, "null"], description: Chiffre d'affaires / commandes payées }
+        payment_failed: { type: integer }
+        orders_cancelled: { type: integer }
+        abandoned_carts: { type: integer }
+        stockout_rate_pct: { type: number, description: Part des produits à stock nul (inventory.stock) }
+
+    HourPoint:
+      type: object
+      required: [hour, orders, revenue_cents]
+      properties:
+        hour: { type: string, format: date-time }
+        orders: { type: integer }
+        revenue_cents: { type: integer }
+
+    LowStock:
+      type: object
+      required: [product_id, warehouse_id, quantity, units_per_minute, minutes_to_stockout]
+      properties:
+        product_id: { type: integer }
+        warehouse_id: { type: integer }
+        quantity: { type: integer }
+        units_per_minute: { type: number, description: Ventes de la dernière minute (fenêtre glissante) }
+        minutes_to_stockout: { type: [number, "null"], description: null si le produit ne se vend pas en ce moment }
+
+    Alert:
+      type: object
+      required: [id, type, severity, entity, message, event_time, detected_at]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [STOCK_LOW, PAYMENT_FAILURES, ORDER_SPIKE, ABANDONED_CART] }
+        severity: { type: string, enum: [info, warning, critical] }
+        entity: { type: string, examples: ["product:412"] }
+        message: { type: string }
+        value: { type: [number, "null"] }
+        event_time: { type: string, format: date-time, description: Heure de l'événement déclencheur }
+        detected_at: { type: string, format: date-time, description: Heure de la première détection }
+
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: string }

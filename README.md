@@ -1,7 +1,7 @@
 # fragrancia
 
 [![Tests volet 3](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml/badge.svg?branch=volet3)](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml)
-[![Tests volets 1 et 2](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml/badge.svg?branch=volet3)](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml)
+[![Tests volets 1, 2 et 4](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml/badge.svg?branch=volet3)](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml)
 
 ## Volet 3 : microservices et API
 
@@ -14,7 +14,7 @@ bash data/generator/load.sh
 ```
 
 1. Copier le modèle `.env.example` en `.env`, puis remplir les valeurs.
-2. Démarrer tout : bases, Kafka, MinIO, les 5 services et la gateway.
+2. Démarrer tout : bases, Kafka, MinIO, les 6 services, la gateway et le temps réel (volet 4).
 3. La première fois seulement : charger les données générées (script du volet 1).
 
 - **Gateway (point d'entrée unique) : http://localhost:8080** — tableau de bord Traefik : http://localhost:8081
@@ -30,6 +30,7 @@ bash data/generator/load.sh
 | `/v1/warehouses`, `/v1/inventory/*` | Stock |
 | `/v1/payments/*` | Paiement |
 | `/v1/graphql` | Catalogue (GraphQL) |
+| `/v1/dashboard/*` | Dashboard : chiffres du jour et alertes en direct (volet 4) |
 
 ### Observabilité
 
@@ -78,13 +79,35 @@ Nécessite `LAKE_DB_PASSWORD` et `PII_SALT` dans `.env`. Lancer le pipeline :
 `docker compose --profile lake run --rm lake-batch`. Streaming Kafka → lake : `docker compose --profile lake up -d lake-stream`
 (contrat des événements : [`contracts/events.md`](contracts/events.md), [ADR-007](docs/adr/ADR-007-streaming-kafka-lake.md)).
 
+## Volet 4 : traitement temps réel (Kafka + Spark Structured Streaming)
+
+Les services écrivent leurs événements dans une **outbox**, dans la même transaction que la commande. Un relais les
+publie dans Kafka, puis un job **Spark Structured Streaming** calcule en continu les chiffres du jour et les
+alertes :
+- les traitements : fenêtres, watermark de 30 s, dédoublonnage par `event_id`, état gardé dans le checkpoint ;
+- les quatre alertes : rupture proche, échecs de paiement, pic de commandes, panier abandonné.
+
+Les résultats vont dans PostgreSQL (schéma `realtime`), lus par `GET /v1/dashboard/summary` (onglet Vue d'ensemble)
+et par le tableau Grafana **Fragrancia - Temps réel** (débit, lag, latence, erreurs).
+
+Pour aller plus loin :
+- démarrage, démo et panne volontaire : [`realtime/README.md`](realtime/README.md) ;
+- choix et garanties (exactly-once) : [ADR-009](docs/adr/ADR-009-temps-reel-outbox-spark.md) ;
+- format des messages : [`contracts/events.md`](contracts/events.md).
+
+Nécessite `OUTBOX_RELAY_DB_PASSWORD`, `REALTIME_DB_PASSWORD` et `DASHBOARD_DB_PASSWORD` dans `.env`. Pour lancer
+le trafic de démo : `docker compose run --rm realtime-simulator traffic`.
+
 ## Intégration continue
 
 Deux workflows GitHub Actions, lancés à chaque push sur `main` ou `volet3` et sur chaque pull request
 (résultats : onglet **Actions** du dépôt) :
 
-- **Tests volet 3** ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) : tests des 5 services
-  (Python 3.12, bases jetables testcontainers) ; validation des contrats OpenAPI et de `docker-compose.yml`.
-- **Tests volets 1 et 2** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) : schéma PostgreSQL
-  (contraintes, partitions, index, rôles par service, sur un vrai PostgreSQL 16) et data lake (batch, streaming,
-  qualité, latence, Spark en local).
+- **Tests volet 3** ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) :
+  - tests des 6 services, dont dashboard (Python 3.12, bases jetables testcontainers) ;
+  - validation des contrats OpenAPI et de `docker-compose.yml`.
+- **Tests volets 1, 2 et 4** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) :
+  - schéma PostgreSQL : contraintes, partitions, index, rôles par service et du temps réel, sur un vrai
+    PostgreSQL 16 ;
+  - data lake : batch, streaming, qualité, latence, Spark en local ;
+  - temps réel : fenêtres, watermark, exactly-once, reprise après panne, alertes, outbox.

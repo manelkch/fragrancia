@@ -2,6 +2,7 @@ from app.db import get_connection
 from app.exceptions import StockNotFound, WarehouseNotFound
 from app.repositories import stock_repository as repo
 from app.repositories import warehouse_repository as wh_repo
+from app.services.reservation_service import publish_stock_event
 
 
 def get_stock(product_id: int) -> dict:
@@ -20,5 +21,14 @@ def update_stock(product_id: int, warehouse_id: int, quantity: int) -> tuple[dic
                 raise WarehouseNotFound(warehouse_id)
             stock = repo.find_by_product_id(conn, product_id)
             if stock is not None:
-                return (repo.update(conn, product_id, warehouse_id, quantity), False)
-            return (repo.insert(conn, product_id, warehouse_id, quantity), True)
+                updated = repo.update(conn, product_id, warehouse_id, quantity)
+                if stock["warehouse_id"] != warehouse_id:
+                    # Produit déplacé : il sort de l'ancien entrepôt, il entre dans le nouveau.
+                    publish_stock_event(conn, "ADJUSTED", {**stock, "quantity": 0}, -stock["quantity"])
+                    publish_stock_event(conn, "ADJUSTED", updated, quantity)
+                else:
+                    publish_stock_event(conn, "ADJUSTED", updated, quantity - stock["quantity"])
+                return (updated, False)
+            created = repo.insert(conn, product_id, warehouse_id, quantity)
+            publish_stock_event(conn, "ADJUSTED", created, quantity)
+            return (created, True)

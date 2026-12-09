@@ -44,6 +44,13 @@ http:
       middlewares: [rate-limit, jwt]
       service: catalog
 
+    dashboard:
+      # Volet 4 : chiffres du jour et alertes en direct (onglet Vue d'ensemble).
+      rule: "PathPrefix(`/v1/dashboard`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt]
+      service: dashboard
+
   middlewares:
     jwt:
       # Traefik transmet l'en-tête Authorization à Auth : 200 = on laisse passer, 401 = refus renvoyé au client.
@@ -80,3 +87,6 @@ http:
     catalog:
       loadBalancer:
         servers: [{ url: "http://catalog:8000" }]
+    dashboard:
+      loadBalancer:
+        servers: [{ url: "http://dashboard:8000" }]

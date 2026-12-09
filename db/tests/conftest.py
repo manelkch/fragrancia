@@ -18,7 +18,8 @@ SQL = REPO / "db" / "postgreSQL"
 TEST_DB = "volet1_test"
 ROLE_PASSWORDS = {"ORDERS_DB_PASSWORD": "orders-test-pw", "PAYMENTS_DB_PASSWORD": "payments-test-pw",
                   "INVENTORY_DB_PASSWORD": "inventory-test-pw", "AUTH_DB_PASSWORD": "auth-test-pw",
-                  "LAKE_DB_PASSWORD": "lake-test-pw"}
+                  "LAKE_DB_PASSWORD": "lake-test-pw", "OUTBOX_RELAY_DB_PASSWORD": "relay-test-pw",
+                  "REALTIME_DB_PASSWORD": "realtime-test-pw", "DASHBOARD_DB_PASSWORD": "dashboard-test-pw"}
 
 
 def _admin_dsn() -> str:
@@ -52,6 +53,10 @@ def db_dsn():
            "PGPASSWORD": info.get("password", "")}
     for script in ("volet2-lake-role.sh", "volet1-service-roles.sh"):
         subprocess.run(["bash", str(SQL / script)], check=True, env={**os.environ, **env}, capture_output=True, text=True)
+    # Volet 4 : outbox, schéma realtime et leurs rôles (05-volet4.sql puis 06-volet4-roles.sh dans le conteneur).
+    _run_psql(dsn, "-f", str(SQL / "volet4.sql"))
+    subprocess.run(["bash", str(SQL / "volet4-roles.sh")], check=True, env={**os.environ, **env},
+                   capture_output=True, text=True)
     yield dsn
     with psycopg.connect(admin, autocommit=True) as conn:
         conn.execute(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)")
