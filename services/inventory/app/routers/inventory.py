@@ -1,11 +1,20 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 from fragrancia_common.security import require_roles
 
 from app.exceptions import StockNotFound, WarehouseNotFound
-from app.schemas.inventory import StockItem, StockUpdate
+from app.schemas.inventory import StockAlerts, StockItem, StockUpdate
 from app.services import stock_service as svc
 
 router = APIRouter(prefix="/v1/inventory", tags=["inventory"])
+
+
+READERS = ("admin", "catalog_manager", "analyst", "logistics", "service_account")
+
+
+# Déclarée AVANT /{product_id} : sinon FastAPI essaierait de lire « alerts » comme un numéro de produit (422).
+@router.get("/alerts", response_model=StockAlerts, dependencies=[Depends(require_roles(*READERS))])
+def get_stock_alerts(threshold: int = Query(5, ge=0), limit: int = Query(10, ge=1, le=100)):
+    return svc.get_alerts(threshold, limit)
 
 
 # Lire un stock : absent de la matrice, déduit des consignes (« lire les stocks » pour ces rôles).

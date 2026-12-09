@@ -54,9 +54,11 @@ class ProductInput:
     category: str
     price_cents: int
     attributes: JSON
+    warehouse_id: int
     status: ProductStatus = ProductStatus.active
     tags: list[str] = strawberry.field(default_factory=list)
     description: Optional[str] = None
+    stock_quantity: int = 0
 
 
 @strawberry.input

@@ -44,6 +44,8 @@ input ProductInput {
   tags: [String!]! = []
   description: String = null
   attributes: JSON!
+  warehouseId: Int!
+  stockQuantity: Int! = 0
 }
 
 input ProductUpdate {
@@ -69,6 +71,12 @@ type Query {
 type Mutation {
   """Créer un produit (erreur PRODUCT_EXISTS si productId est déjà pris)."""
   createProduct(input: ProductInput!): Product!
+
+  """Archiver un produit (status inactive) : il n'est plus vendable mais reste dans l'historique."""
+  archiveProduct(productId: Int!): Product!
+
+  """Supprimer un produit jamais commandé (erreur PRODUCT_ORDERED sinon : il faut l'archiver)."""
+  deleteProduct(productId: Int!): Boolean!
 
   """Modifier un produit ; seuls les champs donnés changent (erreur NOT_FOUND s'il n'existe pas)."""
   updateProduct(productId: Int!, input: ProductUpdate!): Product!

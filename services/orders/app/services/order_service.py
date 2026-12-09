@@ -20,9 +20,9 @@ def get_order(order_id: int) -> dict:
         return _load(conn, order_id)
 
 
-def list_orders(limit: int, status: str | None) -> list[dict]:
+def list_orders(limit: int, status: str | None, product_id: int | None) -> list[dict]:
     with get_connection() as conn:
-        return order_repo.list_recent(conn, limit, status)
+        return order_repo.list_recent(conn, limit, status, product_id)
 
 
 # Métrique métier : commandes terminées, par statut final (PAID, PAYMENT_FAILED, CANCELLED).

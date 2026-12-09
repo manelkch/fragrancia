@@ -21,7 +21,7 @@ http:
       service: auth
 
     orders:
-      rule: "PathPrefix(`/v1/orders`)"
+      rule: "PathPrefix(`/v1/orders`) || PathPrefix(`/v1/dashboard`)"
       entryPoints: [web]
       middlewares: [rate-limit, jwt]
       service: orders

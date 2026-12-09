@@ -22,3 +22,12 @@ def update_stock(product_id: int, warehouse_id: int, quantity: int) -> tuple[dic
             if stock is not None:
                 return (repo.update(conn, product_id, warehouse_id, quantity), False)
             return (repo.insert(conn, product_id, warehouse_id, quantity), True)
+
+
+def get_alerts(threshold: int, limit: int) -> dict:
+    with get_connection() as conn:
+        counts = repo.count_out_of_stock(conn)
+        low_stock = repo.find_low_stock(conn, threshold, limit)
+    total = counts["total_products"]
+    rate = round(100.0 * counts["out_of_stock_count"] / total, 1) if total else 0.0
+    return {**counts, "out_of_stock_rate_pct": rate, "low_stock": low_stock}

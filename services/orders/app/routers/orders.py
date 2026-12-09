@@ -16,8 +16,9 @@ CAN_CREATE = Depends(require_roles("admin", "service_account"))
 def list_orders(
     limit: int = Query(20, ge=1, le=100),
     order_status: OrderStatus | None = Query(None, alias="status"),
+    product_id: int | None = Query(None, ge=1),
 ):
-    return svc.list_orders(limit, order_status.value if order_status else None)
+    return svc.list_orders(limit, order_status.value if order_status else None, product_id)
 
 
 @router.post("", response_model=Order, status_code=201, dependencies=[CAN_CREATE])

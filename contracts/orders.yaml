@@ -27,6 +27,11 @@ paths:
           required: false
           schema:
             $ref: "#/components/schemas/OrderStatus"
+        - name: product_id
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+          description: Seulement les commandes qui contiennent ce produit
       responses:
         "200":
           description: Les commandes, de la plus récente à la plus ancienne
@@ -113,6 +118,28 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /v1/dashboard/summary:
+    get:
+      summary: Chiffres du jour pour la vue d'ensemble (calculés depuis les commandes et l'API Stock)
+      operationId: getDashboardSummary
+      parameters:
+        - name: day
+          in: query
+          required: false
+          description: Jour à résumer (AAAA-MM-JJ, heure UTC). Par défaut, aujourd'hui.
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Chiffres du jour ; stock vaut null si le service Stock ne répond pas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /health:
     get:
       summary: État du service et de ses dépendances (circuit breakers)
@@ -128,6 +155,70 @@ paths:
 
 components:
   schemas:
+    DashboardSummary:
+      type: object
+      required: [day, orders_count, revenue_cents, average_basket_cents, payment_failed_count, orders_by_hour, stock]
+      properties:
+        day:
+          type: string
+          format: date
+        orders_count:
+          type: integer
+          description: Toutes les commandes passées ce jour-là
+        revenue_cents:
+          type: integer
+          description: Chiffre d'affaires des commandes payées (PAID, PREPARING, SHIPPED, DELIVERED)
+        average_basket_cents:
+          type: integer
+          description: Panier moyen des commandes payées (0 s'il n'y en a pas)
+        payment_failed_count:
+          type: integer
+        orders_by_hour:
+          type: array
+          description: 24 valeurs, de 0 h à 23 h (UTC)
+          items:
+            $ref: "#/components/schemas/HourCount"
+        stock:
+          description: Ruptures, lues auprès du service Stock ; null si Stock ne répond pas
+          oneOf:
+            - $ref: "#/components/schemas/StockOverview"
+            - type: "null"
+
+    HourCount:
+      type: object
+      required: [hour, count]
+      properties:
+        hour:
+          type: integer
+          minimum: 0
+          maximum: 23
+        count:
+          type: integer
+
+    StockOverview:
+      type: object
+      required: [total_products, out_of_stock_count, out_of_stock_rate_pct, low_stock]
+      properties:
+        total_products:
+          type: integer
+        out_of_stock_count:
+          type: integer
+        out_of_stock_rate_pct:
+          type: number
+        low_stock:
+          type: array
+          items:
+            $ref: "#/components/schemas/LowStockItem"
+
+    LowStockItem:
+      type: object
+      required: [product_id, quantity]
+      properties:
+        product_id:
+          type: integer
+        quantity:
+          type: integer
+
     Health:
       type: object
       required: [status, dependencies]

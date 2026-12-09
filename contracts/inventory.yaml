@@ -31,6 +31,32 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /v1/inventory/alerts:
+    get:
+      summary: Ruptures et produits bientôt en rupture (pour la vue d'ensemble)
+      operationId: getStockAlerts
+      parameters:
+        - name: threshold
+          in: query
+          required: false
+          description: Un produit est « bientôt en rupture » si sa quantité est inférieure ou égale à ce seuil
+          schema: { type: integer, minimum: 0, default: 5 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      responses:
+        "200":
+          description: Nombre de produits, nombre en rupture, taux de rupture et produits les plus bas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockAlerts"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /v1/inventory/{product_id}:
     get:
       summary: Lire le stock d'un produit
@@ -217,6 +243,22 @@ components:
           type: integer
         quantity:
           type: integer
+
+    StockAlerts:
+      type: object
+      required: [total_products, out_of_stock_count, out_of_stock_rate_pct, low_stock]
+      properties:
+        total_products:
+          type: integer
+        out_of_stock_count:
+          type: integer
+        out_of_stock_rate_pct:
+          type: number
+        low_stock:
+          type: array
+          description: Produits sous le seuil, du plus bas au plus haut
+          items:
+            $ref: "#/components/schemas/StockItem"
 
     StockUpdate:
       type: object

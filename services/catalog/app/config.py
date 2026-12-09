@@ -15,3 +15,11 @@ MONGO_PASSWORD = os.environ["MONGO_INITDB_ROOT_PASSWORD"]
 
 INVENTORY_URL = os.getenv("INVENTORY_URL", "http://localhost:8003")
 HTTP_TIMEOUT_SECONDS = float(os.getenv("HTTP_TIMEOUT_SECONDS", "2"))
+AUTH_URL = os.getenv("AUTH_URL", "http://localhost:8005")
+ORDERS_URL = os.getenv("ORDERS_URL", "http://localhost:8001")
+
+# Compte technique du Catalogue (rôle service_account) : pour lire les commandes et créer le stock,
+# ce que l'utilisateur catalog_manager n'a pas le droit de faire lui-même. Mot de passe : SERVICE_ACCOUNT_PASSWORD,
+# sinon DEMO_PASSWORD (même mot de passe pour tous les comptes de démo).
+SERVICE_ACCOUNT_EMAIL = os.getenv("SERVICE_ACCOUNT_EMAIL", "svc-catalog@fragrancia.test")
+SERVICE_ACCOUNT_PASSWORD = os.getenv("SERVICE_ACCOUNT_PASSWORD") or os.getenv("DEMO_PASSWORD", "")

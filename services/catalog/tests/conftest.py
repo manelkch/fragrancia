@@ -13,7 +13,8 @@ from fragrancia_common.security import create_token  # noqa: E402
 from testcontainers.community.mongodb import MongoDbContainer  # noqa: E402
 
 from app import config, db  # noqa: E402
-from app.clients import inventory_client  # noqa: E402
+from app.clients import inventory_client, orders_client  # noqa: E402
+from app.exceptions import InvalidProduct, ServiceUnavailable  # noqa: E402
 from app.main import app  # noqa: E402
 
 INIT_JS = Path(__file__).resolve().parents[3] / "db" / "mongoDB" / "init.js"
@@ -78,6 +79,36 @@ def fake_stock(monkeypatch):
 
     monkeypatch.setattr(inventory_client, "get_quantity", get_quantity)
     return calls
+
+
+class FakeServices:
+    """Faux Stock (création du stock) et faux Commandes (produit déjà commandé ?) : on règle leurs réponses."""
+
+    def __init__(self):
+        self.ordered_products = {1}       # le produit 1 a déjà été commandé
+        self.stock_answer = "ok"          # "ok", "bad_warehouse" ou "down"
+        self.stock_created = []
+        self.orders_down = False
+
+    def create_stock(self, product_id, warehouse_id, quantity):
+        if self.stock_answer == "bad_warehouse":
+            raise InvalidProduct(f"Entrepôt {warehouse_id} inconnu ou quantité invalide")
+        if self.stock_answer == "down":
+            raise ServiceUnavailable("Stock")
+        self.stock_created.append((product_id, warehouse_id, quantity))
+
+    def was_ordered(self, product_id):
+        if self.orders_down:
+            raise ServiceUnavailable("Commandes")
+        return product_id in self.ordered_products
+
+
+@pytest.fixture(autouse=True)
+def fakes(monkeypatch):
+    fake = FakeServices()
+    monkeypatch.setattr(inventory_client, "create_stock", fake.create_stock)
+    monkeypatch.setattr(orders_client, "was_ordered", fake.was_ordered)
+    return fake
 
 
 def bearer(*roles: str) -> dict:
