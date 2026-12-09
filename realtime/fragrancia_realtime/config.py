@@ -2,7 +2,8 @@
 
 Les valeurs par défaut suivent le tableau « Streaming et rôles » de l'énoncé (voir ADR-009) :
   logistique (stock)  : fenêtre glissante d'une minute, lot toutes les secondes  -> latence p95 < 5 s
-  analyste (ventes)   : fenêtre d'une minute, lot toutes les 5 s                  -> fraîcheur < 60 s
+  ventes / paiements  : fenêtre d'une minute, lot toutes les secondes            -> échec de paiement p99 < 2 s visé
+                        (5 s suffiraient pour la fraîcheur < 60 s de l'analyste : mesuré 3,7 s de délai)
   paniers             : fenêtre de session de 30 min (raccourcie pour la démo)
 """
 from __future__ import annotations
@@ -36,7 +37,7 @@ class Settings:
     # Déclencheurs (micro-lots) par flux. Les quatre flux se partagent les cœurs du poste : paniers et rejets,
     # qui n'ont pas besoin de la seconde, passent toutes les 30 s pour laisser la place au stock (mesuré).
     trigger_stock: str = field(default_factory=lambda: _env("TRIGGER_STOCK", "1 second"))
-    trigger_orders: str = field(default_factory=lambda: _env("TRIGGER_ORDERS", "5 seconds"))
+    trigger_orders: str = field(default_factory=lambda: _env("TRIGGER_ORDERS", "1 second"))
     trigger_carts: str = field(default_factory=lambda: _env("TRIGGER_CARTS", "30 seconds"))
     trigger_rejects: str = field(default_factory=lambda: _env("TRIGGER_REJECTS", "30 seconds"))
 
@@ -55,7 +56,7 @@ class Settings:
     spike_min_orders: int = field(default_factory=lambda: _int("ALERT_SPIKE_MIN_ORDERS", 20))
     spike_factor: float = field(default_factory=lambda: _float("ALERT_SPIKE_FACTOR", 3))
     spike_baseline_windows: int = field(default_factory=lambda: _int("ALERT_SPIKE_BASELINE_WINDOWS", 15))
-    abandoned_cart_min_cents: int = field(default_factory=lambda: _int("ALERT_ABANDONED_CART_MIN_CENTS", 10000))
+    abandoned_cart_min_cents: int = field(default_factory=lambda: _int("ALERT_ABANDONED_CART_MIN_CENTS", 30000))
 
     # Base PostgreSQL (rôle realtime_svc : schéma realtime uniquement)
     pg_host: str = field(default_factory=lambda: _env("POSTGRES_HOST", "postgres"))

@@ -35,7 +35,7 @@ def stock(eid, pid, qty_after, delta=-1, etype="RESERVED", t="10:00:10"):
             "quantity_after": qty_after, "event_time": f"2026-12-08T{t}.000Z"}
 
 
-def cart(eid, etype, session, t, product=1, price=8000):
+def cart(eid, etype, session, t, product=1, price=18000):
     return {"event_id": eid, "event_type": etype, "session_id": session, "customer_id": 7,
             "product_id": product if etype != "CHECKOUT_COMPLETED" else None, "quantity": 1,
             "unit_price_cents": price, "event_time": f"2026-12-08T{t}.000Z"}
@@ -115,7 +115,7 @@ def test_abandoned_cart_detected_when_session_closes(run, db):
     run()
     sessions = dict(db.execute("SELECT session_id, abandoned FROM realtime.cart_sessions").fetchall())
     assert sessions == {"s1": True, "s2": False}
-    assert one(db, "SELECT alert_type, value FROM realtime.alerts") == ("ABANDONED_CART", 16000)
+    assert one(db, "SELECT alert_type, value FROM realtime.alerts") == ("ABANDONED_CART", 36000)
 
 
 def test_replayed_batch_after_crash_counts_once(run, db):

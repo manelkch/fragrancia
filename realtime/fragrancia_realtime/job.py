@@ -3,7 +3,7 @@ PostgreSQL (schéma realtime), lus par l'API Dashboard et par Grafana.
 
   flux     topic                     fenêtre                         lot     sortie
   stock    fragrancia.stock-events   glissante 1 min, pas 10 s       1 s     stock_velocity + STOCK_LOW
-  orders   fragrancia.order-events   fixe 1 min                      5 s     order_metrics + PAYMENT_FAILURES, ORDER_SPIKE
+  orders   fragrancia.order-events   fixe 1 min                      1 s     order_metrics + PAYMENT_FAILURES, ORDER_SPIKE
   carts    fragrancia.cart-events    session (30 min sans activité)  30 s    cart_sessions + ABANDONED_CART
   rejects  les trois                 -                               30 s    rejected_events (messages non conformes)
 

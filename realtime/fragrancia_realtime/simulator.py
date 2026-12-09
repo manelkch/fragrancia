@@ -201,8 +201,8 @@ class Simulator:
             time.sleep(1.0 / rate)
 
     def carts(self, count: int) -> None:
-        for _ in range(count):  # paniers de plus de 100 € jamais commandés
-            self.session(abandon=True, max_total=None, min_total=10_000)
+        for _ in range(count):  # paniers de plus de 300 € jamais commandés (seuil de l'alerte)
+            self.session(abandon=True, max_total=None, min_total=30_000)
 
     def dirty(self) -> None:
         good = {"event_id": str(uuid.uuid4()), "event_type": "CART_ITEM_ADDED", "session_id": "s-dirty",

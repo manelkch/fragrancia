@@ -24,8 +24,8 @@ POST /v1/orders ─► Commandes ─┬─► orders.outbox ─┐              
 | Flux | Topic | Fenêtre | Micro-lot | Écrit dans | Alertes |
 |---|---|---|---|---|---|
 | `stock` | `fragrancia.stock-events` | glissante 1 min, pas 10 s | 1 s | `realtime.stock_velocity` | `STOCK_LOW` : ≤ 5 unités, ou rupture prévue dans moins de 10 min |
-| `orders` | `fragrancia.order-events` | fixe 1 min | 5 s | `realtime.order_metrics` | `PAYMENT_FAILURES` : ≥ 3 refus et ≥ 5 % des paiements en 1 min (normalement 0 %) ; `ORDER_SPIKE` : ≥ 20 commandes en 1 min et ≥ 3 fois la moyenne des 15 min précédentes |
-| `carts` | `fragrancia.cart-events` | session (30 min sans activité, 2 min en démo) | 30 s | `realtime.cart_sessions` | `ABANDONED_CART` : panier ≥ 100 € jamais commandé |
+| `orders` | `fragrancia.order-events` | fixe 1 min | 1 s | `realtime.order_metrics` | `PAYMENT_FAILURES` : ≥ 3 refus et ≥ 5 % des paiements en 1 min (normalement 0 %) ; `ORDER_SPIKE` : ≥ 20 commandes en 1 min et ≥ 3 fois la moyenne des 15 min précédentes |
+| `carts` | `fragrancia.cart-events` | session (30 min sans activité, 2 min en démo) | 30 s | `realtime.cart_sessions` | `ABANDONED_CART` : panier ≥ 300 € jamais commandé |
 | `rejects` | les trois | — | 30 s | `realtime.rejected_events` | (métrique et alerte Prometheus `MessagesRefuses`) |
 
 Les seuils, les fenêtres et le watermark (30 s) se règlent par variable d'environnement

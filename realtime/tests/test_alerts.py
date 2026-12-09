@@ -70,7 +70,8 @@ def test_order_spike_compares_to_baseline():
 def test_abandoned_cart_above_threshold_only():
     base = {"session_id": "s1", "session_start": T0, "session_end": T0 + timedelta(minutes=5),
             "customer_id": 7, "items_added": 2, "checked_out": False, "abandoned": True}
-    [a] = alerts.cart_alerts([{**base, "cart_value_cents": 15000}], S)
-    assert a.alert_type == "ABANDONED_CART" and a.entity == "customer:7" and "150,00 €" in a.message
+    [a] = alerts.cart_alerts([{**base, "cart_value_cents": 35000}], S)
+    assert a.alert_type == "ABANDONED_CART" and a.entity == "customer:7" and "350,00 €" in a.message
     assert alerts.cart_alerts([{**base, "cart_value_cents": 5000}], S) == []
-    assert alerts.cart_alerts([{**base, "cart_value_cents": 15000, "abandoned": False}], S) == []
+    assert alerts.cart_alerts([{**base, "cart_value_cents": 15000}], S) == []          # sous 300 €
+    assert alerts.cart_alerts([{**base, "cart_value_cents": 35000, "abandoned": False}], S) == []
