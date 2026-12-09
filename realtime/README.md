@@ -6,7 +6,7 @@ messages : [contracts/events.md](../contracts/events.md).
 
 ```
 POST /v1/orders ─► Commandes ─┬─► orders.outbox ─┐                        ┌─► realtime.order_metrics ─┐
-  (gateway)                   └─► Stock ─► inventory.outbox ─► outbox-relay ─► Kafka ─► realtime (Spark) ─┤─► realtime.stock_velocity  ├─► API /v1/dashboard/summary
+  (gateway)                   └─► Stock ─► inventory.outbox ─► outbox-relay ─► Kafka ─► realtime (Spark) ─┤─► realtime.stock_velocity  ├─► API /v1/dashboard/live
                                                                        │                  ├─► realtime.cart_sessions   │   Grafana « Temps réel »
   realtime-simulator (navigation) ────────────────────────────────────┘                  └─► realtime.alerts ─────────┘
 ```
@@ -16,7 +16,7 @@ POST /v1/orders ─► Commandes ─┬─► orders.outbox ─┐              
 | `orders.outbox`, `inventory.outbox` | Événements écrits par les services dans la même transaction que la commande ou le stock |
 | `outbox-relay` | Publie l'outbox dans Kafka (producteur idempotent), marque `published_at`. Métriques sur `:9109` |
 | `realtime` | Job Spark Structured Streaming : 4 flux, fenêtres, watermark, dédoublonnage, alertes. Métriques sur `:9108` |
-| `dashboard` | API `GET /v1/dashboard/summary` (via la gateway, jeton obligatoire), lecture seule |
+| `dashboard` | API `GET /v1/dashboard/live` (via la gateway, jeton obligatoire), lecture seule |
 | Grafana « Fragrancia - Temps réel » | Chiffres du jour, alertes, stock bas, santé du flux (débit, lag, latence, erreurs) |
 
 ## Les flux du job
@@ -67,7 +67,7 @@ L'API renvoie la même chose que l'écran (jeton d'un compte de démo, `DEMO_PAS
 ```powershell
 $t = (Invoke-RestMethod -Method Post http://localhost:8080/v1/auth/login -ContentType application/json `
       -Body (@{email="analyst@fragrancia.test"; password=$env:DEMO_PASSWORD} | ConvertTo-Json)).access_token
-Invoke-RestMethod http://localhost:8080/v1/dashboard/summary -Headers @{Authorization="Bearer $t"} | ConvertTo-Json -Depth 5
+Invoke-RestMethod http://localhost:8080/v1/dashboard/live -Headers @{Authorization="Bearer $t"} | ConvertTo-Json -Depth 5
 ```
 
 ### Panne volontaire et reprise (exactly-once)

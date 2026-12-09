@@ -21,7 +21,7 @@ http:
       service: auth
 
     orders:
-      rule: "PathPrefix(`/v1/orders`)"
+      rule: "PathPrefix(`/v1/orders`) || PathPrefix(`/v1/dashboard`)"
       entryPoints: [web]
       middlewares: [rate-limit, jwt]
       service: orders
@@ -44,12 +44,30 @@ http:
       middlewares: [rate-limit, jwt]
       service: catalog
 
-    dashboard:
-      # Volet 4 : chiffres du jour et alertes en direct (onglet Vue d'ensemble).
-      rule: "PathPrefix(`/v1/dashboard`)"
+    dashboard-live:
+      # Volet 4 : chiffres et alertes calculés en continu par Spark depuis Kafka (service dashboard).
+      # Priorité explicite : sinon la règle de Commandes (/v1/dashboard, plus longue) passerait avant.
+      rule: "PathPrefix(`/v1/dashboard/live`)"
+      priority: 100
       entryPoints: [web]
       middlewares: [rate-limit, jwt]
       service: dashboard
+
+    observability:
+      # Lecture de Prometheus par le front (onglet Observabilité), derrière le JWT : Prometheus n'a pas d'auth.
+      rule: "PathPrefix(`/v1/observability/prometheus`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt, strip-observability]
+      service: prometheus
+
+    frontend:
+      # Tout ce qui n'est pas une API : le front (pages publiques, la connexion se fait dessus).
+      # Priorité la plus basse : les routes /v1 ci-dessus passent toujours avant.
+      rule: "PathPrefix(`/`)"
+      priority: 1
+      entryPoints: [web]
+      middlewares: [rate-limit]
+      service: frontend
 
   middlewares:
     jwt:
@@ -63,6 +81,11 @@ http:
         average: 20
         period: 1s
         burst: 40
+
+    strip-observability:
+      # /v1/observability/prometheus/api/v1/query -> /api/v1/query (chemin attendu par Prometheus)
+      stripPrefix:
+        prefixes: ["/v1/observability/prometheus"]
 
     login-rate-limit:
       # Par adresse IP : 5 tentatives de connexion par minute.
@@ -90,3 +113,9 @@ http:
     dashboard:
       loadBalancer:
         servers: [{ url: "http://dashboard:8000" }]
+    prometheus:
+      loadBalancer:
+        servers: [{ url: "http://prometheus:9090" }]
+    frontend:
+      loadBalancer:
+        servers: [{ url: "http://frontend:80" }]

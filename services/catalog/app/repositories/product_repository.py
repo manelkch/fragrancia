@@ -38,3 +38,8 @@ def update(col: Collection, product_id: int, changes: dict) -> dict | None:
     return col.find_one_and_update(
         {"product_id": product_id}, {"$set": changes}, projection=_NO_ID, return_document=ReturnDocument.AFTER
     )
+
+
+def delete(col: Collection, product_id: int) -> bool:
+    """True si un produit a été supprimé."""
+    return col.delete_one({"product_id": product_id}).deleted_count == 1

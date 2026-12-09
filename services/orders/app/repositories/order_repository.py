@@ -35,11 +35,13 @@ def update_status(conn, order_id: int, status: str) -> None:
     conn.execute("UPDATE orders.orders SET status = %s WHERE id = %s", (status, order_id))
 
 
-def list_recent(conn, limit: int, status: str | None) -> list[dict]:
+def list_recent(conn, limit: int, status: str | None, product_id: int | None) -> list[dict]:
     return conn.execute(
         "SELECT o.id, o.customer_id, c.name AS customer_name, o.status, o.total_cents, o.created_at "
         "FROM orders.orders o JOIN orders.customers c ON c.id = o.customer_id "
         "WHERE (%s::text IS NULL OR o.status = %s) "
+        "AND (%s::int IS NULL OR EXISTS ("
+        "SELECT 1 FROM orders.order_items oi WHERE oi.order_id = o.id AND oi.product_id = %s)) "
         "ORDER BY o.created_at DESC, o.id DESC LIMIT %s",
-        (status, status, limit),
+        (status, status, product_id, product_id, limit),
     ).fetchall()

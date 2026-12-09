@@ -286,6 +286,10 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
       INVENTORY_URL: http://inventory:8000
+      ORDERS_URL: http://orders:8000
+      AUTH_URL: http://auth:8000
+      SERVICE_ACCOUNT_EMAIL: svc-catalog@fragrancia.test
+      SERVICE_ACCOUNT_PASSWORD: ${SVC_CATALOG_PASSWORD:-${DEMO_PASSWORD}}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     depends_on: [mongo]
     restart: unless-stopped
@@ -343,6 +347,12 @@ services:
       postgres: { condition: service_healthy }
     restart: unless-stopped
 
+  frontend:
+    # Application React compilée, servie par nginx ; joignable par la gateway : http://localhost:8080
+    build: ./frontend
+    container_name: fragrancia-frontend
+    restart: unless-stopped
+
   gateway:
     image: traefik:v3.3
     container_name: fragrancia-gateway
@@ -353,7 +363,7 @@ services:
     volumes:
       - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
       - ./gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
-    depends_on: [auth, catalog, inventory, payments, orders, dashboard]
+    depends_on: [auth, catalog, inventory, payments, orders, dashboard, frontend]
     restart: unless-stopped
 
   # ---------------- Volet 4 : temps réel ----------------

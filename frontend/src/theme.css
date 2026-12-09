@@ -1,0 +1,122 @@
+/* Personnalisation Fragrancia : « quiet luxury » automnal, inspirée du style Apple.
+   Palette : prune, aubergine-brun, sable rosé, argile, crème ; états en olive, ocre et brique.
+   Chargée APRÈS le CSS de la maquette (index.css, inchangé) : en CSS, la dernière règle gagne.
+   Enlever l'import de ce fichier dans main.jsx rend la maquette d'origine. */
+
+:root {
+  /* Couleurs de la marque */
+  --accent: #6B2D55;        /* prune : boutons, sélection, actions */
+  --accent-soft: #F1E4EA;   /* prune très pâle : fonds discrets, badges d'info */
+  --sand: #E3C9B0;          /* sable rosé : marque et accents sur le menu sombre */
+  --clay: #A47E6A;          /* argile : détails discrets (légendes, pied de menu) */
+  --side: #2E1C27;          /* menu : aubergine-brun */
+  --bg: #F5EFE7;            /* fond du contenu : crème */
+  --ink: #2A1F24;           /* texte : brun très foncé, plus chaud que le noir */
+  --mut: #8A7B73;           /* texte secondaire : gris chaud */
+  --line: #E8DFD6;
+
+  /* Couleurs d'état, accordées à la palette (utilisées par la maquette : badges, points, barres) */
+  --ok: #5E7A3A;            /* olive */
+  --warn: #A06A1E;          /* ocre */
+  --bad: #9B2C2C;           /* brique */
+
+  --sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', Roboto, sans-serif;
+  --head: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', 'Segoe UI', Roboto, sans-serif;
+  --brand: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --shadow: 0 1px 2px rgba(46, 28, 39, .05), 0 8px 24px rgba(46, 28, 39, .06);
+}
+
+body { background: #E7DDD2; -webkit-font-smoothing: antialiased; letter-spacing: -0.01em; }
+
+/* Marque */
+.brand { font-family: var(--brand); font-size: 28px; font-weight: 600; letter-spacing: .3px; color: var(--sand); }
+.login .brand { color: var(--accent) !important; font-size: 38px; }
+
+/* Menu : sombre et feutré, l'onglet actif éclairé en sable rosé */
+.side { color: #EDE3DC; }
+.nav button { color: #B9A8A6; font-weight: 500; border-radius: 10px; }
+.nav button:hover { background: rgba(227, 201, 176, .08); color: #EDE3DC; }
+.nav button.on { background: rgba(227, 201, 176, .14); color: #F6ECE4; box-shadow: inset 3px 0 0 var(--sand); }
+.nav button:focus-visible { outline-color: var(--sand); }
+.lock { color: #7E6B70; }
+.side-foot { border-top-color: #43303B; color: var(--clay); }
+
+/* Titres */
+.title { font-weight: 600; letter-spacing: -0.02em; color: var(--ink); }
+.card h2, .modal h2 { font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+
+/* Cartes : sans bordure marquée, une ombre douce, des coins plus arrondis */
+.card, .kpi, .prod, .modal { border-color: transparent; box-shadow: var(--shadow); border-radius: 18px; }
+.card, .kpi, .modal { background: #FFFDFB; }
+/* Catalogue, façon Apple : fiches blanches sur une section taupe clair ; le contraste vient de la lumière
+   (contour fin + ombre légère), le prune n'apparaît que par touches (prix, liseré au survol). */
+/* La section du catalogue prend une nuance taupe clair (vers le marron) : elle se distingue du fond crème
+   de la page sans changer de famille de couleurs, et les fiches blanches ressortent dessus. */
+.card.catalog { background: #E8DED5; box-shadow: inset 0 0 0 1px rgba(92, 64, 51, .06), var(--shadow); }
+.prod {
+  background: #FFFFFF;
+  border: 1px solid rgba(46, 28, 39, .06);
+  box-shadow: 0 1px 2px rgba(46, 28, 39, .04), 0 2px 8px rgba(46, 28, 39, .04);
+  transition: box-shadow .25s, transform .25s, border-color .25s;
+}
+.prod:hover {
+  border-color: rgba(107, 45, 85, .22);
+  box-shadow: 0 2px 4px rgba(46, 28, 39, .05), 0 12px 28px rgba(46, 28, 39, .08);
+  transform: translateY(-1px);
+}
+.prod h3 { color: var(--ink); font-weight: 600; letter-spacing: -0.01em; }
+.prod .c { color: var(--mut); }
+.prod .pr b { color: var(--accent); font-weight: 600; }
+.prod.off { opacity: .6; background: #FBF8F5; }
+@media (prefers-reduced-motion: reduce) { .prod, .prod:hover { transition: none; transform: none; } }
+.kpi.sel { border: 1.5px solid var(--accent); padding: 15.5px 17.5px; }
+.kpi .v { font-family: var(--head); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; color: var(--ink); }
+.detail { background: var(--accent-soft); color: #4E3845; border-radius: 12px; }
+
+/* Boutons en forme de pilule, comme sur apple.com */
+.btn { border-radius: 980px; padding: 8px 18px; border-color: var(--line); background: #FFFDFB; }
+.btn:hover { background: #F7F0E9; }
+.btn.sm { padding: 5px 12px; }
+.btn.pri { background: var(--accent); border-color: var(--accent); }
+.btn.pri:hover { filter: none; background: #57224A; }
+.btn.dng { color: var(--bad); border-color: #EBCFC9; }
+
+/* Champs de saisie */
+.who select, .tools input[type=search], .tools select, .f input, .f select, .f textarea {
+  border-radius: 10px; border-color: var(--line); background: #FFFDFB;
+}
+.f input:focus, .f select:focus, .tools input:focus, .tools select:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(107, 45, 85, .15);
+}
+
+/* Tableaux plus aérés */
+.tbl th { color: var(--mut); font-weight: 500; }
+.tbl td { border-bottom-color: #F1EAE3; }
+.tbl tr.sel td, .tbl tr:hover td { background: #FBF6F1; }
+
+/* Badges : mêmes teintes que les états, en version douce */
+.pill { font-weight: 500; padding: 3px 9px; }
+.p-ok { background: #E8EDDC; color: var(--ok); }
+.p-warn { background: #F5E8D2; color: var(--warn); }
+.p-bad { background: #F4DEDA; color: var(--bad); }
+.p-info { background: var(--accent-soft); color: var(--accent); }
+.p-grey { background: #EFE7E0; color: #5C4F49; }
+
+/* Graphiques et jauges */
+.bar b { background: #E6D3D3; }
+.track { background: #EEE5DD; }
+.live { color: var(--ok); background: #FFFDFB; border-color: var(--line); }
+
+/* Petits textes, notes et messages */
+.sub { color: var(--mut); }
+.note { background: #FAF1E6; border-color: #EBD9C2; color: #6E5640; border-radius: 12px; }
+.toast { border-radius: 14px; background: var(--side); }
+.toast.err { background: var(--bad); }
+
+/* Petits écrans : le menu passe en haut, en ligne (règle de la maquette) ->
+   l'onglet actif est souligné en dessous au lieu d'avoir un trait à gauche. */
+@media (max-width: 760px) {
+  .nav button.on { box-shadow: inset 0 -2px 0 var(--sand); }
+  .brand { font-size: 22px; }
+  .card, .kpi, .prod, .modal { border-radius: 14px; }
+}

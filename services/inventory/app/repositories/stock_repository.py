@@ -57,3 +57,27 @@ def increment(conn, product_id, quantity) -> dict | None:
         """,
         (quantity, product_id)
     ).fetchone()
+
+
+def count_out_of_stock(conn: psycopg.Connection) -> dict:
+    """Nombre total de produits en stock et nombre de produits à zéro (FILTER : deux comptes en une lecture)."""
+    return conn.execute(
+        """
+        SELECT count(*) AS total_products,
+               count(*) FILTER (WHERE quantity = 0) AS out_of_stock_count
+        FROM inventory.stock
+        """
+    ).fetchone()
+
+
+def find_low_stock(conn: psycopg.Connection, threshold: int, limit: int) -> list[dict]:
+    return conn.execute(
+        """
+        SELECT product_id, warehouse_id, quantity
+        FROM inventory.stock
+        WHERE quantity <= %s
+        ORDER BY quantity, product_id
+        LIMIT %s
+        """,
+        (threshold, limit),
+    ).fetchall()

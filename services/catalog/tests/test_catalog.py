@@ -11,7 +11,7 @@ CONTRACT = Path(__file__).resolve().parents[3] / "contracts" / "catalog.graphql"
 
 NEW_PRODUCT = {
     "productId": 50, "name": "Nouveau Test", "category": "Extrait de Parfum", "priceCents": 12000,
-    "attributes": {"brand": "Test", "size_ml": 30},
+    "attributes": {"brand": "Test", "size_ml": 30}, "warehouseId": 1, "stockQuantity": 25,
 }
 CREATE = """mutation($input: ProductInput!) { createProduct(input: $input) { productId name status priceCents } }"""
 
@@ -76,11 +76,12 @@ def test_categories(gql):
     assert gql("{ categories }")["data"]["categories"] == ["Eau de Parfum", "Eau de Toilette"]
 
 
-def test_catalog_manager_creates_product(gql):
+def test_catalog_manager_creates_product(gql, fakes):
     result = gql(CREATE, {"input": NEW_PRODUCT}, roles=("catalog_manager",))
     assert result["data"]["createProduct"] == {
         "productId": 50, "name": "Nouveau Test", "status": "active", "priceCents": 12000,
     }
+    assert fakes.stock_created == [(50, 1, 25)]  # le stock est créé chez Stock en même temps
     again = gql(CREATE, {"input": NEW_PRODUCT}, roles=("catalog_manager",))
     assert again["errors"][0]["extensions"]["code"] == "PRODUCT_EXISTS"
 
@@ -107,3 +108,29 @@ def test_update_price_only(gql):
     assert result["data"]["updateProduct"] == {"name": "Joop! Homme", "priceCents": 2990}
     unknown = gql("mutation { updateProduct(productId: 999, input: { name: \"x\" }) { name } }", roles=("admin",))
     assert unknown["errors"][0]["extensions"]["code"] == "NOT_FOUND"
+
+
+DELETE = "mutation($id: Int!) { deleteProduct(productId: $id) }"
+
+
+def test_ordered_product_cannot_be_deleted(gql):
+    result = gql(DELETE, {"id": 1}, roles=("catalog_manager",))
+
+    assert result["errors"][0]["extensions"]["code"] == "PRODUCT_ORDERED"
+    assert gql("{ product(productId: 1) { name } }")["data"]["product"] is not None
+
+
+def test_never_ordered_product_is_deleted(gql):
+    result = gql(DELETE, {"id": 2}, roles=("catalog_manager",))
+
+    assert result["data"]["deleteProduct"] is True
+    assert gql("{ product(productId: 2) { name } }")["data"]["product"] is None
+
+
+def test_stock_failure_removes_the_new_product(gql, fakes):
+    fakes.stock_answer = "bad_warehouse"
+
+    result = gql(CREATE, {"input": NEW_PRODUCT}, roles=("catalog_manager",))
+
+    assert result["errors"][0]["extensions"]["code"] == "BAD_USER_INPUT"
+    assert gql("{ product(productId: 50) { name } }")["data"]["product"] is None

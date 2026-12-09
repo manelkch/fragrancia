@@ -17,7 +17,7 @@ bash data/generator/load.sh
 2. Démarrer tout : bases, Kafka, MinIO, les 6 services, la gateway et le temps réel (volet 4).
 3. La première fois seulement : charger les données générées (script du volet 1).
 
-- **Gateway (point d'entrée unique) : http://localhost:8080** — tableau de bord Traefik : http://localhost:8081
+- **Gateway (point d'entrée unique) : http://localhost:8080** — l'application (front) et les API `/v1` — tableau de bord Traefik : http://localhost:8081
 - Se connecter : `POST http://localhost:8080/v1/auth/login` avec `{"email": "admin@fragrancia.test", "password": "<DEMO_PASSWORD>"}`,
   puis envoyer `Authorization: Bearer <access_token>` à chaque appel.
 - La gateway vérifie le jeton (auprès du service Auth), limite les appels (20/s par IP ; login : 5/min) et
@@ -26,11 +26,27 @@ bash data/generator/load.sh
 | Chemin (via la gateway) | Service |
 |---|---|
 | `/v1/auth/*`, `/v1/admin/*` | Auth |
-| `/v1/orders` | Commandes |
 | `/v1/warehouses`, `/v1/inventory/*` | Stock |
 | `/v1/payments/*` | Paiement |
 | `/v1/graphql` | Catalogue (GraphQL) |
-| `/v1/dashboard/*` | Dashboard : chiffres du jour et alertes en direct (volet 4) |
+| `/v1/orders`, `/v1/dashboard/summary` | Commandes (et chiffres d'un jour, lus en base) |
+| `/v1/dashboard/live` | Dashboard : chiffres et alertes calculés en continu depuis Kafka (volet 4) |
+
+### Front (application des équipes)
+
+**Avec Docker** (rien à faire de plus) : `docker compose up` construit aussi le front ; il est servi par la gateway sur
+**http://localhost:8080** (pages du front sur `/`, API sur `/v1`).
+
+**Pour développer le front** (rechargement automatique) :
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Puis http://localhost:5173 (détails dans `frontend/README.md`). Les 6 onglets lisent les vraies API via la gateway ;
+les alertes en direct (Vue d'ensemble) et le pipeline Kafka (Observabilité) viennent du volet 4.
 
 ### Observabilité
 
@@ -87,7 +103,7 @@ alertes :
 - les traitements : fenêtres, watermark de 30 s, dédoublonnage par `event_id`, état gardé dans le checkpoint ;
 - les quatre alertes : rupture proche, échecs de paiement, pic de commandes, panier abandonné.
 
-Les résultats vont dans PostgreSQL (schéma `realtime`), lus par `GET /v1/dashboard/summary` (onglet Vue d'ensemble)
+Les résultats vont dans PostgreSQL (schéma `realtime`), lus par `GET /v1/dashboard/live` (alertes en direct de l'onglet Vue d'ensemble)
 et par le tableau Grafana **Fragrancia - Temps réel** (débit, lag, latence, erreurs).
 
 Pour aller plus loin :
@@ -105,6 +121,7 @@ Deux workflows GitHub Actions, lancés à chaque push sur `main` ou `volet3` et 
 
 - **Tests volet 3** ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) :
   - tests des 6 services, dont dashboard (Python 3.12, bases jetables testcontainers) ;
+  - front : vérification ESLint et compilation (`npm run build`) ;
   - validation des contrats OpenAPI et de `docker-compose.yml`.
 - **Tests volets 1, 2 et 4** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) :
   - schéma PostgreSQL : contraintes, partitions, index, rôles par service et du temps réel, sur un vrai

@@ -8,7 +8,9 @@ from fragrancia_common.security import current_user
 from graphql import GraphQLError
 from strawberry.fastapi import GraphQLRouter
 
-from app.exceptions import InvalidProduct, ProductAlreadyExists, ProductNotFound
+from app.exceptions import (
+    InvalidProduct, ProductAlreadyExists, ProductNotFound, ProductOrdered, ServiceUnavailable,
+)
 from app.schemas.types import Product, ProductInput, ProductStatus, ProductUpdate, to_product
 from app.services import product_service as svc
 
@@ -18,6 +20,10 @@ EDITORS = {"admin", "catalog_manager"}  # matrice des droits : « GraphQL : muta
 
 def _error(message: str, code: str) -> GraphQLError:
     return GraphQLError(message, extensions={"code": code})
+
+
+def _unavailable(e: ServiceUnavailable) -> GraphQLError:
+    return _error(f"Le service {e.args[0]} ne répond pas, réessayez plus tard", "SERVICE_UNAVAILABLE")
 
 
 def _require_editor(info: strawberry.Info) -> None:
@@ -74,11 +80,41 @@ class Mutation:
         if input.description is not None:
             doc["description"] = input.description
         try:
-            return to_product(svc.create_product(doc))
+            return to_product(svc.create_product(doc, input.warehouse_id, input.stock_quantity))
         except ProductAlreadyExists:
             raise _error(f"Le produit {input.product_id} existe déjà", "PRODUCT_EXISTS")
         except InvalidProduct as e:
             raise _error(str(e), "BAD_USER_INPUT")
+        except ServiceUnavailable as e:
+            raise _unavailable(e)
+
+    @strawberry.mutation(
+        description="Archiver un produit (status inactive) : il n'est plus vendable mais reste dans l'historique."
+    )
+    def archive_product(self, info: strawberry.Info, product_id: int) -> Product:
+        _require_editor(info)
+        try:
+            return to_product(svc.archive_product(product_id))
+        except ProductNotFound:
+            raise _error(f"Produit {product_id} introuvable", "NOT_FOUND")
+
+    @strawberry.mutation(
+        description="Supprimer un produit jamais commandé (erreur PRODUCT_ORDERED sinon : il faut l'archiver)."
+    )
+    def delete_product(self, info: strawberry.Info, product_id: int) -> bool:
+        _require_editor(info)
+        try:
+            svc.delete_product(product_id)
+        except ProductNotFound:
+            raise _error(f"Produit {product_id} introuvable", "NOT_FOUND")
+        except ProductOrdered:
+            raise _error(
+                f"Le produit {product_id} a déjà été commandé : archivez-le au lieu de le supprimer",
+                "PRODUCT_ORDERED",
+            )
+        except ServiceUnavailable as e:
+            raise _unavailable(e)
+        return True
 
     @strawberry.mutation(
         description="Modifier un produit ; seuls les champs donnés changent (erreur NOT_FOUND s'il n'existe pas)."

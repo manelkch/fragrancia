@@ -63,3 +63,14 @@ def test_payment_refused_releases_stock(client, fakes):
 
     assert response.json()["status"] == "PAYMENT_FAILED"
     assert fakes.release_calls == [response.json()["id"]]
+
+
+def test_list_orders_filtered_by_product(client, fakes):
+    post_order(client, key="avec-1", body={"customer_id": 1, "items": [{"product_id": 1, "quantity": 1}]})
+    post_order(client, key="sans-1", body={"customer_id": 1, "items": [{"product_id": 2, "quantity": 1}]})
+
+    response = client.get("/v1/orders", params={"product_id": 1})
+
+    ids = [order["id"] for order in response.json()]
+    assert response.status_code == 200
+    assert ids == [1]

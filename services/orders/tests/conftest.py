@@ -72,6 +72,12 @@ class FakeServices:
     def release(self, order_id):
         self.release_calls.append(order_id)
 
+    def stock_alerts(self):
+        if self.stock_down:
+            return None
+        return {"total_products": 2000, "out_of_stock_count": 47, "out_of_stock_rate_pct": 2.4,
+                "low_stock": [{"product_id": 7, "warehouse_id": 1, "quantity": 0}]}
+
     def pay(self, order_id, amount_cents):
         self.pay_calls.append(amount_cents)
         return self.payment_status
@@ -84,6 +90,7 @@ def fakes(monkeypatch):
     monkeypatch.setattr(inventory_client, "reserve", fake.reserve)
     monkeypatch.setattr(inventory_client, "release", fake.release)
     monkeypatch.setattr(payment_client, "pay", fake.pay)
+    monkeypatch.setattr(inventory_client, "stock_alerts", fake.stock_alerts)
     return fake
 
 

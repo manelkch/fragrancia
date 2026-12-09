@@ -68,3 +68,16 @@ def test_release_unknown_not_found(client):
     response = client.post("/v1/reservations/4/release")
 
     assert response.status_code == 404
+
+
+def test_stock_alerts(client):
+    client.put("/v1/inventory/3", json={"warehouse_id": 1, "quantity": 0})
+
+    response = client.get("/v1/inventory/alerts", params={"threshold": 5})
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["total_products"] == 3
+    assert body["out_of_stock_count"] == 1
+    assert body["out_of_stock_rate_pct"] == 33.3
+    assert [item["product_id"] for item in body["low_stock"]] == [3, 2]  # du plus bas au plus haut

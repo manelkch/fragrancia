@@ -1,4 +1,4 @@
-"""GET /v1/dashboard/summary : chiffres du jour, heures, stock bas et alertes, lus dans les tables realtime."""
+"""GET /v1/dashboard/live : chiffres du jour, heures, stock bas et alertes, lus dans les tables realtime."""
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -17,7 +17,7 @@ def add_window(db, minutes_ago, created, paid, failed=0, revenue=0):
 
 
 def test_empty_day(client):
-    body = client.get("/v1/dashboard/summary").json()
+    body = client.get("/v1/dashboard/live").json()
     assert body["kpis"]["orders"] == 0
     assert body["kpis"]["average_basket_cents"] is None
     assert body["freshness_seconds"] is None
@@ -29,7 +29,7 @@ def test_kpis_and_hours_come_from_windows(client, db):
     add_window(db, 0, created=4, paid=3, failed=1, revenue=9000)
     db.execute("INSERT INTO realtime.cart_sessions VALUES ('s1', now() - interval '40 min', now() - interval '10 min',"
                " 7, 2, 12000, false, true, now())")
-    body = client.get("/v1/dashboard/summary").json()
+    body = client.get("/v1/dashboard/live").json()
     k = body["kpis"]
     assert (k["orders"], k["orders_paid"], k["payment_failed"], k["revenue_cents"]) == (4, 3, 1, 9000)
     assert k["average_basket_cents"] == 3000
@@ -44,7 +44,7 @@ def test_low_stock_uses_sales_rate(client, db):
     db.execute("INSERT INTO realtime.stock_velocity (product_id, window_start, window_end, warehouse_id, units_out, "
                "quantity_after, last_event_time) VALUES (2, now() - interval '50 s', now() + interval '10 s', 1, 10, "
                "40, now()), (3, now() - interval '50 s', now() + interval '10 s', 1, 10, 500, now())")
-    body = client.get("/v1/dashboard/summary").json()
+    body = client.get("/v1/dashboard/live").json()
     low = [(p["product_id"], p["minutes_to_stockout"]) for p in body["low_stock"]]
     assert low == [(2, 4.0), (1, None)]          # le plus urgent d'abord ; le produit à 0 n'est plus « bientôt »
     assert body["kpis"]["stockout_rate_pct"] == 25.0
@@ -54,13 +54,13 @@ def test_alerts_newest_first(client, db):
     db.execute("INSERT INTO realtime.alerts (alert_id, alert_type, severity, entity, message, value, event_time, "
                "detected_at) VALUES ('a1', 'STOCK_LOW', 'warning', 'product:1', 'm1', 3, now(), now() - interval '1 min'),"
                " ('a2', 'PAYMENT_FAILURES', 'critical', 'payments', 'm2', 4, now(), now())")
-    alerts = client.get("/v1/dashboard/summary?alerts_limit=5").json()["alerts"]
+    alerts = client.get("/v1/dashboard/live?alerts_limit=5").json()["alerts"]
     assert [a["id"] for a in alerts] == ["a2", "a1"]
     assert alerts[0]["severity"] == "critical"
 
 
 def test_rights_matrix():
-    url = "/v1/dashboard/summary"
+    url = "/v1/dashboard/live"
     assert anonymous.get(url).status_code == 401
     assert anonymous.get(url, headers=bearer("service_account")).status_code == 403
     for role in ("admin", "catalog_manager", "analyst", "logistics"):

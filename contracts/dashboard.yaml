@@ -3,7 +3,8 @@ info:
   title: Fragrancia - Service Dashboard
   version: 1.0.0
   description: >
-    Chiffres du jour et alertes en direct de l'onglet « Vue d'ensemble » (volet 4).
+    Chiffres du jour et alertes en direct de l'onglet « Vue d'ensemble » (volet 4). Complète
+    GET /v1/dashboard/summary (service Commandes, contracts/orders.yaml), qui lit la base pour n'importe quel jour.
     Les agrégats sont calculés en continu par Spark Structured Streaming à partir des événements Kafka
     (schéma realtime de PostgreSQL) ; le stock restant est lu dans inventory.stock.
     Lecture seule. Montants en centimes. Journée = fuseau Europe/Paris.
@@ -16,10 +17,10 @@ security:
   - bearerAuth: []
 
 paths:
-  /v1/dashboard/summary:
+  /v1/dashboard/live:
     get:
-      summary: Chiffres du jour, commandes heure par heure, produits bientôt en rupture, alertes
-      operationId: getDashboardSummary
+      summary: Chiffres du jour calculés en continu, produits bientôt en rupture, alertes en direct
+      operationId: getDashboardLive
       description: Rôles autorisés (matrice des droits) - admin, catalog_manager, analyst, logistics.
       parameters:
         - name: alerts_limit
