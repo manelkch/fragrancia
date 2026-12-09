@@ -44,6 +44,13 @@ http:
       middlewares: [rate-limit, jwt]
       service: catalog
 
+    observability:
+      # Lecture de Prometheus par le front (onglet Observabilité), derrière le JWT : Prometheus n'a pas d'auth.
+      rule: "PathPrefix(`/v1/observability/prometheus`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt, strip-observability]
+      service: prometheus
+
   middlewares:
     jwt:
       # Traefik transmet l'en-tête Authorization à Auth : 200 = on laisse passer, 401 = refus renvoyé au client.
@@ -56,6 +63,11 @@ http:
         average: 20
         period: 1s
         burst: 40
+
+    strip-observability:
+      # /v1/observability/prometheus/api/v1/query -> /api/v1/query (chemin attendu par Prometheus)
+      stripPrefix:
+        prefixes: ["/v1/observability/prometheus"]
 
     login-rate-limit:
       # Par adresse IP : 5 tentatives de connexion par minute.
@@ -80,3 +92,6 @@ http:
     catalog:
       loadBalancer:
         servers: [{ url: "http://catalog:8000" }]
+    prometheus:
+      loadBalancer:
+        servers: [{ url: "http://prometheus:9090" }]

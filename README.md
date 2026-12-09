@@ -30,6 +30,17 @@ bash data/generator/load.sh
 | `/v1/payments/*` | Paiement |
 | `/v1/graphql` | Catalogue (GraphQL) |
 
+### Front (application des équipes)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Puis http://localhost:5173 (détails dans `frontend/README.md`). Les 6 onglets lisent les vraies API via la gateway ;
+les parties qui dépendent du temps réel (alertes en direct, pipeline Kafka) attendent le volet 4.
+
 ### Observabilité
 
 | Outil | Adresse | Ce qu'on y voit |
