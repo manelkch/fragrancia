@@ -1,10 +1,10 @@
-# Intégration continue du volet 3 : à chaque push et pull request, GitHub lance les tests de chaque service
+# Intégration continue : à chaque push et pull request, GitHub lance les tests de chaque service et vérifie le front
 # sur une machine propre (bases PostgreSQL et MongoDB jetables créées par testcontainers, Docker est fourni).
 name: Tests volet 3
 
 on:
   push:
-    branches: [main, volet3]
+    branches: [main, volet3, frontend]
   pull_request:
 
 jobs:
@@ -40,6 +40,30 @@ jobs:
 
       - name: Lancer les tests
         run: python -m pytest -v
+
+  front:
+    name: Front (lint et build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "20"         # même version que l'image Docker du front
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installer les dépendances (versions exactes du package-lock.json)
+        run: npm ci
+
+      - name: Vérifier le code (ESLint)
+        run: npm run lint
+
+      - name: Compiler le site
+        run: npm run build
 
   contrats:
     name: Contrats et docker-compose

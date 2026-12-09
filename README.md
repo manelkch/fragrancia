@@ -80,4 +80,5 @@ Paiement et Catalogue avec le compte technique `svc-orders@fragrancia.test` (rô
 Documentation interactive d'un service lancé : `http://localhost:<port>/docs`.
 
 **Intégration continue :** à chaque push, GitHub Actions lance les tests des 5 services (Python 3.12, bases
-jetables testcontainers) et valide les contrats OpenAPI et `docker-compose.yml` (`.github/workflows/tests.yml`).
+jetables testcontainers), vérifie et compile le front (ESLint + `npm run build`) et valide les contrats OpenAPI et
+`docker-compose.yml` (`.github/workflows/tests.yml`).
