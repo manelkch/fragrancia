@@ -141,6 +141,12 @@ services:
       postgres: { condition: service_healthy }
     restart: unless-stopped
 
+  frontend:
+    # Application React compilée, servie par nginx ; joignable par la gateway : http://localhost:8080
+    build: ./frontend
+    container_name: fragrancia-frontend
+    restart: unless-stopped
+
   gateway:
     image: traefik:v3.3
     container_name: fragrancia-gateway
@@ -151,7 +157,7 @@ services:
     volumes:
       - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
       - ./gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
-    depends_on: [auth, catalog, inventory, payments, orders]
+    depends_on: [auth, catalog, inventory, payments, orders, frontend]
     restart: unless-stopped
 
   # ---------------- Volet 3 : observabilité ----------------

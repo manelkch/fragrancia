@@ -51,6 +51,15 @@ http:
       middlewares: [rate-limit, jwt, strip-observability]
       service: prometheus
 
+    frontend:
+      # Tout ce qui n'est pas une API : le front (pages publiques, la connexion se fait dessus).
+      # Priorité la plus basse : les routes /v1 ci-dessus passent toujours avant.
+      rule: "PathPrefix(`/`)"
+      priority: 1
+      entryPoints: [web]
+      middlewares: [rate-limit]
+      service: frontend
+
   middlewares:
     jwt:
       # Traefik transmet l'en-tête Authorization à Auth : 200 = on laisse passer, 401 = refus renvoyé au client.
@@ -95,3 +104,6 @@ http:
     prometheus:
       loadBalancer:
         servers: [{ url: "http://prometheus:9090" }]
+    frontend:
+      loadBalancer:
+        servers: [{ url: "http://frontend:80" }]

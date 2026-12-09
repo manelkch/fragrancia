@@ -6,6 +6,11 @@ vraies API. Aucun chiffre écrit à la main : tout vient des services, via la ga
 
 ## Lancer
 
+**Avec Docker** : `docker compose up` (à la racine) construit l'image (Node compile, nginx sert `dist/`) ;
+l'application est sur http://localhost:8080, derrière la gateway.
+
+**En développement** :
+
 Prérequis : Node.js 18 ou plus, et la plateforme démarrée (`docker compose up -d` à la racine du dépôt).
 
 ```bash

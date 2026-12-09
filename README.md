@@ -16,7 +16,7 @@ bash data/generator/load.sh
 2. Démarrer tout : bases, Kafka, MinIO, les 5 services et la gateway.
 3. La première fois seulement : charger les données générées (script du volet 1).
 
-- **Gateway (point d'entrée unique) : http://localhost:8080** — tableau de bord Traefik : http://localhost:8081
+- **Gateway (point d'entrée unique) : http://localhost:8080** — l'application (front) et les API `/v1` — tableau de bord Traefik : http://localhost:8081
 - Se connecter : `POST http://localhost:8080/v1/auth/login` avec `{"email": "admin@fragrancia.test", "password": "<DEMO_PASSWORD>"}`,
   puis envoyer `Authorization: Bearer <access_token>` à chaque appel.
 - La gateway vérifie le jeton (auprès du service Auth), limite les appels (20/s par IP ; login : 5/min) et
@@ -31,6 +31,11 @@ bash data/generator/load.sh
 | `/v1/graphql` | Catalogue (GraphQL) |
 
 ### Front (application des équipes)
+
+**Avec Docker** (rien à faire de plus) : `docker compose up` construit aussi le front ; il est servi par la gateway sur
+**http://localhost:8080** (pages du front sur `/`, API sur `/v1`).
+
+**Pour développer le front** (rechargement automatique) :
 
 ```bash
 cd frontend
