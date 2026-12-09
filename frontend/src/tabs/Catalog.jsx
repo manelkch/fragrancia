@@ -72,7 +72,7 @@ export default function Catalog({ user }) {
   }, [search, category, showArchived]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="card">
+    <div className="card catalog">
       <div className="row space tools" style={{ marginBottom: 14 }}>
         <div className="row" style={{ flex: 1, minWidth: 0 }}>
           <input type="search" placeholder="Rechercher un parfum" value={search}

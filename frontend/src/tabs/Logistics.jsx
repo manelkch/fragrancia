@@ -30,7 +30,7 @@ export default function Logistics({ user }) {
             <tbody>
               {warehouses.map((w) => {
                 const saturated = w.fill_rate_pct > SATURATION_PCT
-                const color = saturated ? 'var(--warn)' : '#15803D'
+                const color = saturated ? 'var(--warn)' : 'var(--ok)'
                 return (
                   <tr key={w.id}>
                     <td><b>{w.name}</b></td>

@@ -39,7 +39,7 @@ export default function Access() {
                   <td>{action}</td>
                   {[...rights].map((right, i) => (
                     <td key={ROLES[i]} style={{ textAlign: 'center' }}>
-                      {right === '1' ? <span className="pill p-ok">oui</span> : <span style={{ color: '#9CA3AF' }}>—</span>}
+                      {right === '1' ? <span className="pill p-ok">oui</span> : <span style={{ color: 'var(--mut)' }}>—</span>}
                     </td>
                   ))}
                 </tr>

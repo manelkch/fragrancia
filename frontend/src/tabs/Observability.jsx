@@ -4,7 +4,7 @@ import { api } from '../api/client'
 // Prometheus, lu à travers la gateway (route protégée par le JWT).
 const PROM = '/v1/observability/prometheus/api/v1/query'
 
-// Une requête PromQL -> { service: valeur }. Fenêtre de 5 min : assez de requêtes pour une moyenne utile.
+// Une requête PromQL -> { service: valeur }. Fenêtre d’1 min : la même que Grafana et que les alertes.
 async function query(promql, label = 'service') {
   const res = await api.get(`${PROM}?query=${encodeURIComponent(promql)}`)
   return Object.fromEntries(res.data.result.map((r) => [r.metric[label], Number(r.value[1])]))
@@ -24,10 +24,10 @@ async function loadHealth() {
   const [upServices, upGateway, rate, errors, p95, gatewayP95, circuits] = await Promise.all([
     query('up{job="services"}'),
     query('up{job="gateway"}', 'job'),
-    query('sum by (service) (rate(http_requests_total[5m]))'),
-    query('sum by (service) (rate(http_requests_total{status=~"5.."}[5m])) / sum by (service) (rate(http_requests_total[5m]))'),
-    query('histogram_quantile(0.95, sum by (service, le) (rate(http_request_duration_seconds_bucket[5m])))'),
-    query('histogram_quantile(0.95, sum by (le) (rate(traefik_entrypoint_request_duration_seconds_bucket{entrypoint="web"}[5m])))', 'job'),
+    query('sum by (service) (rate(http_requests_total[1m]))'),
+    query('sum by (service) (rate(http_requests_total{status=~"5.."}[1m])) / sum by (service) (rate(http_requests_total[1m]))'),
+    query('histogram_quantile(0.95, sum by (service, le) (rate(http_request_duration_seconds_bucket[1m])))'),
+    query('histogram_quantile(0.95, sum by (le) (rate(traefik_entrypoint_request_duration_seconds_bucket{entrypoint="web"}[1m])))', 'job'),
     query('circuit_breaker_open', 'dependency'),
   ])
   return SERVICES.map((s) => {
@@ -98,7 +98,7 @@ export default function Observability() {
                   </tr>
                 ))}
                 <tr>
-                  <td><span className="dot" style={{ background: '#9CA3AF' }}></span><b>Pipeline Kafka (temps réel)</b></td>
+                  <td><span className="dot" style={{ background: 'var(--mut)' }}></span><b>Pipeline Kafka (temps réel)</b></td>
                   <td colSpan={4} className="sub">En attente du volet 4 : débit et retard (lag) affichés dès que le flux existe.</td>
                 </tr>
               </tbody>
@@ -106,7 +106,7 @@ export default function Observability() {
           </div>
         )}
         <p className="sub">
-          Source : Prometheus (moyennes sur 5 min). « Dégradé » = circuit ouvert dans Commandes ou plus de 5 % d’erreurs ;
+          Source : Prometheus, calculs sur la dernière minute (comme Grafana et les alertes), page rafraîchie toutes les 10 s. « Dégradé » = circuit ouvert dans Commandes ou plus de 5 % d’erreurs ;
           « Arrêté » = service injoignable. — = pas assez de trafic pour calculer.
         </p>
       </div>
