@@ -58,13 +58,16 @@ class Api:
             self.token, self.token_at = r.json()["access_token"], time.monotonic()
         return {"Authorization": f"Bearer {self.token}"}
 
-    def products(self, wanted: int = 300, page_size: int = 25) -> list[Product]:
-        """Produits actifs avec prix et stock. Le champ stock fait appeler le service Stock produit par produit :
-        petites pages, délai long et nouvel essai, pour ne pas échouer quand la plateforme est déjà chargée."""
+    def products(self, wanted: int = 300, page_size: int = 25, with_stock: bool = False) -> list[Product]:
+        """Produits actifs avec leur prix (et leur stock si with_stock). Le champ stock fait appeler le service
+        Stock produit par produit : on ne le demande que pour `rush`, sinon ce chargement charge tout le poste
+        (mesuré : le job Spark prenait jusqu'à 50 s de retard pendant ce chargement). Petites pages, délai long
+        et nouvel essai, pour ne pas échouer quand la plateforme est déjà occupée."""
         import httpx
 
+        fields = "productId priceCents stock" if with_stock else "productId priceCents"
         query = ("query($o: Int!, $l: Int!) { products(status: active, limit: $l, offset: $o) "
-                 "{ productId priceCents stock } }")
+                 "{ " + fields + " } }")
         out: list[Product] = []
         offset = 0
         while len(out) < wanted:
@@ -79,7 +82,7 @@ class Api:
                         raise
                     time.sleep(2)
             items = r.json()["data"]["products"]
-            out += [Product(p["productId"], p["priceCents"], p["stock"]) for p in items]
+            out += [Product(p["productId"], p["priceCents"], p.get("stock")) for p in items]
             offset += page_size
             if len(items) < page_size:
                 break
@@ -121,9 +124,10 @@ class Events:
 # ------------------------------------------------------------------ scénarios
 
 class Simulator:
-    def __init__(self, api: Api | None, events: Events, rng: random.Random, customers: int):
+    def __init__(self, api: Api | None, events: Events, rng: random.Random, customers: int,
+                 with_stock: bool = False):
         self.api, self.ev, self.rng, self.customers = api, events, rng, customers
-        self.catalog = api.products() if api else []
+        self.catalog = api.products(with_stock=with_stock) if api else []
         self.stats: dict[str, int] = {}
 
     def _count(self, key: str) -> None:
@@ -235,7 +239,7 @@ def main(argv: list[str] | None = None) -> None:
     needs_api = a.scenario not in ("dirty",)
     api = Api(os.getenv("GATEWAY_URL", "http://gateway:80"), os.getenv("SIMULATOR_EMAIL", "admin@fragrancia.test"),
               os.environ.get("DEMO_PASSWORD", "")) if needs_api else None
-    sim = Simulator(api, events, rng, int(os.getenv("N_CUSTOMERS", "3000")))
+    sim = Simulator(api, events, rng, int(os.getenv("N_CUSTOMERS", "3000")), with_stock=a.scenario == "rush")
     if api:
         print(f"{len(sim.catalog)} produits actifs chargés depuis le catalogue (GraphQL)", flush=True)
 

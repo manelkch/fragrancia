@@ -40,6 +40,35 @@ des bases, des API et de Kafka.
 4. **Navigation simulée.** Les événements de panier, nécessaires à l'alerte « panier abandonné », sont produits par
    le simulateur, car aucun écran ne les émet encore. Les commandes, elles, passent par la vraie API.
 
+## Mesures (poste de démo : PC portable, toute la plateforme dans Docker, 9 décembre 2026)
+
+| Indicateur | Mesuré | Cible (énoncé) | Comment |
+|---|---|---|---|
+| Écart de comptage Kafka / PostgreSQL après `docker kill` du job pendant le trafic | **0** sur 2 872 événements (2 doublons écartés) | 0 | `realtime-check` |
+| Outbox → Kafka (relais) | p95 **0,25 s** | — | `outbox_publish_delay_seconds` |
+| Événement → ligne écrite dans PostgreSQL | médiane **2,3 s** (stock), **2,5 s** (commandes) | logistique p95 < 5 s | `updated_at - last_event_time` |
+| Idem, p95 | **39 s** (stock), **45 s** (commandes) | p95 < 5 s : **non tenu** | queue due aux blocages ci-dessous |
+| Événement → alerte | rupture de stock : moyenne **6,8 s** ; échecs de paiement : **3,7 à 13,6 s** | paiement p99 < 2 s : **non tenu** | `detected_at - event_time` |
+| Lag Kafka en régime normal | **0** | < 1 000 | `realtime_kafka_lag_messages` |
+| Messages tardifs (après le watermark) | **0** | — | `realtime_late_events_total` |
+
+**Lecture.**
+- **En régime normal, la cible logistique est tenue** (2 à 3 s). Les lignes en retard arrivent par paquets : toutes
+  celles de plus de 40 s ont été écrites dans la même minute, au moment où un scénario du simulateur démarrait.
+  Ce démarrage chargeait 300 produits avec leur stock, soit 300 appels au service Stock. Sur un poste qui fait
+  tourner ~25 conteneurs, les micro-lots sont alors passés de ~1,7 s à 10 s, et le retard s'est accumulé.
+  Correctifs appliqués :
+  - le simulateur ne demande plus le stock qu'au scénario `rush` ;
+  - les flux paniers et rejets ne passent plus que toutes les 30 s ;
+  - le streaming du lake (un deuxième Spark) est arrêté pendant la démo temps réel.
+- **Le p99 < 2 s du paiement n'est pas atteignable avec un micro-lot Spark sur ce poste :**
+  - attente du lot : jusqu'à 1 s ;
+  - durée du lot : 1,6 s en moyenne ;
+  - relais : 0,25 s.
+
+  En production, on dédierait des cœurs au job, ou on passerait ce seul flux en déclencheur `continuous` ou sur
+  Flink (plan B).
+
 ## Conséquences
 
 - **Ce que ça apporte :**
