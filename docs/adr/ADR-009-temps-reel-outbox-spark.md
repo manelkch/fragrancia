@@ -30,7 +30,7 @@ des bases, des API et de Kafka.
    événements attendent dans la base. Entre cohérence et disponibilité (CAP), la **commande** reste cohérente
    (ACID) ; l'écran est **cohérent à terme** (BASE), avec quelques secondes de retard.
 2. **Spark Structured Streaming**, avec un micro-lot par rôle selon son besoin : stock toutes les secondes (fenêtre
-   glissante d'1 min, pas de 10 s), commandes toutes les 5 s (fenêtre fixe d'1 min), paniers toutes les 10 s
+   glissante d'1 min, pas de 10 s), commandes toutes les 5 s (fenêtre fixe d'1 min), paniers toutes les 30 s
    (fenêtre de session de 30 min, raccourcie à 2 min pour la démo). Watermark de 30 s, et un état compact dans
    RocksDB, oublié après le watermark.
 3. **Exactly-once effectif.** Le relais et Kafka garantissent « au moins une fois ». Le job dédoublonne par

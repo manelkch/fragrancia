@@ -58,17 +58,30 @@ class Api:
             self.token, self.token_at = r.json()["access_token"], time.monotonic()
         return {"Authorization": f"Bearer {self.token}"}
 
-    def products(self, pages: int = 5) -> list[Product]:
-        query = ("query($o: Int!) { products(status: active, limit: 100, offset: $o) "
+    def products(self, wanted: int = 300, page_size: int = 25) -> list[Product]:
+        """Produits actifs avec prix et stock. Le champ stock fait appeler le service Stock produit par produit :
+        petites pages, délai long et nouvel essai, pour ne pas échouer quand la plateforme est déjà chargée."""
+        import httpx
+
+        query = ("query($o: Int!, $l: Int!) { products(status: active, limit: $l, offset: $o) "
                  "{ productId priceCents stock } }")
-        out = []
-        for page in range(pages):
-            r = self.http.post("/v1/graphql", headers=self._headers(),
-                               json={"query": query, "variables": {"o": page * 100}})
-            r.raise_for_status()
+        out: list[Product] = []
+        offset = 0
+        while len(out) < wanted:
+            for attempt in range(3):
+                try:
+                    r = self.http.post("/v1/graphql", headers=self._headers(), timeout=60,
+                                       json={"query": query, "variables": {"o": offset, "l": page_size}})
+                    r.raise_for_status()
+                    break
+                except (httpx.TimeoutException, httpx.HTTPStatusError):
+                    if attempt == 2:
+                        raise
+                    time.sleep(2)
             items = r.json()["data"]["products"]
             out += [Product(p["productId"], p["priceCents"], p["stock"]) for p in items]
-            if len(items) < 100:
+            offset += page_size
+            if len(items) < page_size:
                 break
         return out
 

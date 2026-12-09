@@ -4,8 +4,8 @@ PostgreSQL (schéma realtime), lus par l'API Dashboard et par Grafana.
   flux     topic                     fenêtre                         lot     sortie
   stock    fragrancia.stock-events   glissante 1 min, pas 10 s       1 s     stock_velocity + STOCK_LOW
   orders   fragrancia.order-events   fixe 1 min                      5 s     order_metrics + PAYMENT_FAILURES, ORDER_SPIKE
-  carts    fragrancia.cart-events    session (30 min sans activité)  10 s    cart_sessions + ABANDONED_CART
-  rejects  les trois                 -                               10 s    rejected_events (messages non conformes)
+  carts    fragrancia.cart-events    session (30 min sans activité)  30 s    cart_sessions + ABANDONED_CART
+  rejects  les trois                 -                               30 s    rejected_events (messages non conformes)
 
 Usage : python -m fragrancia_realtime.job
 Après un arrêt brutal (docker kill), relancer : chaque flux repart de son checkpoint (dernier lot validé).

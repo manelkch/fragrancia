@@ -43,12 +43,19 @@ def _reason(topic: str) -> Column:
     checks = [(F.col(c).isNull(), f"champ manquant ou invalide : {c}") for c in REQUIRED[topic]]
     checks.append((F.col(EVENT_TS).isNull(), "event_time illisible"))
     checks.append((~F.col("event_type").isin(*TYPES[topic]), "event_type inconnu"))
+    # Mêmes règles que les CHECK du schéma realtime : un message qui les viole est refusé ici, au lieu de faire
+    # échouer l'écriture en base (ce qui arrêterait le flux à chaque redémarrage).
     if topic == TOPIC_ORDERS:
+        checks.append((F.col("order_id") <= 0, "order_id invalide"))
         checks.append((F.col("total_cents") < 0, "total_cents négatif"))
     if topic == TOPIC_STOCK:
+        checks.append((F.col("product_id") <= 0, "product_id invalide"))
+        checks.append((F.col("warehouse_id") <= 0, "warehouse_id invalide"))
         checks.append((F.abs("quantity_delta") > 100_000, "quantity_delta hors bornes"))
+        checks.append((F.coalesce(F.col("quantity_after"), F.lit(0)) < 0, "quantity_after négative"))
     if topic == TOPIC_CARTS:
         checks.append((F.coalesce(F.col("quantity"), F.lit(0)) < 0, "quantity négative"))
+        checks.append((F.coalesce(F.col("unit_price_cents"), F.lit(0)) < 0, "unit_price_cents négatif"))
     # JSON illisible : from_json renvoie une ligne entièrement nulle -> c'est la première cause affichée.
     checks.insert(0, (F.col("event_id").isNull() & F.col("event_type").isNull(), "JSON illisible"))
     return reduce(lambda acc, chk: acc.when(chk[0], F.lit(chk[1])), checks[1:],

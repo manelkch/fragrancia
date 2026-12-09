@@ -29,13 +29,16 @@ class Settings:
     kafka_partitions: int = field(default_factory=lambda: _int("KAFKA_PARTITIONS", 3))
     checkpoint_dir: str = field(default_factory=lambda: _env("CHECKPOINT_DIR", "/checkpoints/realtime"))
     starting_offsets: str = field(default_factory=lambda: _env("STARTING_OFFSETS", "earliest"))
-    max_offsets_per_trigger: int = field(default_factory=lambda: _int("MAX_OFFSETS_PER_TRIGGER", 20000))
+    # Au plus 500 messages par micro-lot et par flux (500 msg/s pour le stock, 25 fois le pic de la démo) :
+    # après une panne, le retard est rattrapé en plusieurs lots, et le lag redescend visiblement dans Grafana.
+    max_offsets_per_trigger: int = field(default_factory=lambda: _int("MAX_OFFSETS_PER_TRIGGER", 500))
 
-    # Déclencheurs (micro-lots) par flux
+    # Déclencheurs (micro-lots) par flux. Les quatre flux se partagent les cœurs du poste : paniers et rejets,
+    # qui n'ont pas besoin de la seconde, passent toutes les 30 s pour laisser la place au stock (mesuré).
     trigger_stock: str = field(default_factory=lambda: _env("TRIGGER_STOCK", "1 second"))
     trigger_orders: str = field(default_factory=lambda: _env("TRIGGER_ORDERS", "5 seconds"))
-    trigger_carts: str = field(default_factory=lambda: _env("TRIGGER_CARTS", "10 seconds"))
-    trigger_rejects: str = field(default_factory=lambda: _env("TRIGGER_REJECTS", "10 seconds"))
+    trigger_carts: str = field(default_factory=lambda: _env("TRIGGER_CARTS", "30 seconds"))
+    trigger_rejects: str = field(default_factory=lambda: _env("TRIGGER_REJECTS", "30 seconds"))
 
     # Fenêtres et watermark (retard maximum accepté pour un événement)
     watermark: str = field(default_factory=lambda: _env("WATERMARK", "30 seconds"))

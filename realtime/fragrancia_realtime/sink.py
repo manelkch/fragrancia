@@ -116,13 +116,14 @@ def upsert_cart_sessions(cur, rows: list[dict]) -> None:
 
 
 def upsert_alerts(cur, alerts: list[Alert]) -> None:
-    """detected_at reste celui de la première détection : c'est lui qui mesure le délai événement -> alerte."""
+    """event_time (événement déclencheur) et detected_at (première détection) ne changent plus après la première
+    écriture : detected_at - event_time mesure le délai événement -> alerte. Seuls la gravité, le message et la
+    valeur suivent la situation."""
     cur.executemany(
         "INSERT INTO realtime.alerts (alert_id, alert_type, severity, entity, message, value, event_time) "
         "VALUES (%(alert_id)s, %(alert_type)s, %(severity)s, %(entity)s, %(message)s, %(value)s, %(event_time)s) "
         "ON CONFLICT (alert_id) DO UPDATE SET severity = EXCLUDED.severity, message = EXCLUDED.message, "
-        "value = EXCLUDED.value, event_time = GREATEST(realtime.alerts.event_time, EXCLUDED.event_time), "
-        "updated_at = now()", [a.__dict__ for a in alerts])
+        "value = EXCLUDED.value, updated_at = now()", [a.__dict__ for a in alerts])
 
 
 def insert_rejects(cur, rows: list[dict]) -> None:

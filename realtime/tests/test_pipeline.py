@@ -67,11 +67,12 @@ def test_orders_window_dedup_and_rejects(run, db):
                    order("e2", "ORDER_PAID", 1, 5000), order("e3", "ORDER_CREATED", 2),
                    order("e4", "ORDER_PAYMENT_FAILED", 2, 60000),
                    "{pas du json", order("e5", "ORDER_TELEPORTED", 3))
+    run.feed.write(TOPIC_STOCK, stock("bad1", 0, 5), stock("bad2", 1, -2))  # refusés, le flux ne s'arrête pas
     run()
     assert one(db, "SELECT orders_created, orders_paid, payment_failed, revenue_cents FROM realtime.order_metrics"
                ) == (2, 1, 1, 5000)
     reasons = {r[0] for r in db.execute("SELECT reason FROM realtime.rejected_events")}
-    assert reasons == {"JSON illisible", "event_type inconnu"}
+    assert reasons == {"JSON illisible", "event_type inconnu", "product_id invalide", "quantity_after négative"}
 
     # Le relais renvoie les mêmes événements (event_id identiques) dans un lot suivant : rien ne bouge.
     run.feed.write(TOPIC_ORDERS, order("e1", "ORDER_CREATED", 1), order("e2", "ORDER_PAID", 1, 5000))
