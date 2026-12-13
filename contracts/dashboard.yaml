@@ -7,6 +7,7 @@ info:
     GET /v1/dashboard/summary (service Commandes, contracts/orders.yaml), qui lit la base pour n'importe quel jour.
     Les agrégats sont calculés en continu par Spark Structured Streaming à partir des événements Kafka
     (schéma realtime de PostgreSQL) ; le stock restant est lu dans inventory.stock.
+    Expose aussi le taux de remplissage des entrepôts calculé par le Data Lake (onglet « Logistique »).
     Lecture seule. Montants en centimes. Journée = fuseau Europe/Paris.
 
 servers:
@@ -43,6 +44,40 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "403":
           description: Rôle insuffisant (service_account)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/dashboard/warehouses:
+    get:
+      summary: Taux de remplissage des entrepôts calculés par le Data Lake (onglet Logistique)
+      operationId: getWarehouseFillRates
+      description: >
+        Lit la table Delta consumption.warehouse_fill_rate_live, recalculée en continu par le job lake-stream
+        (volets 2 et 4) : snapshot de stock + mouvements arrivés par Kafka. Alerte au-dessus de 90 %.
+        Lecture avec le compte MinIO lecteur (zones curated et consumption seulement).
+        Rôles autorisés (mêmes que GET /v1/warehouses) - admin, analyst, logistics.
+      responses:
+        "200":
+          description: Taux de remplissage, un élément par entrepôt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseFillRates"
+        "401":
+          description: Jeton absent, invalide ou expiré
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: Rôle insuffisant
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: >
+            Lake indisponible (MinIO injoignable) ou table pas encore calculée (lancer lake-batch puis lake-stream).
+            Le front se rabat alors sur GET /v1/warehouses (service Stock).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -137,6 +172,31 @@ components:
         value: { type: [number, "null"] }
         event_time: { type: string, format: date-time, description: Heure de l'événement déclencheur }
         detected_at: { type: string, format: date-time, description: Heure de la première détection }
+
+    WarehouseFillRates:
+      type: object
+      required: [source, computed_at, warehouses]
+      properties:
+        source: { type: string, enum: [lake], description: D'où viennent les chiffres }
+        table: { type: string, examples: ["consumption.warehouse_fill_rate_live"] }
+        computed_at: { type: string, format: date-time, description: Heure du dernier calcul par le lake }
+        warehouses:
+          type: array
+          items: { $ref: "#/components/schemas/WarehouseFill" }
+
+    WarehouseFill:
+      type: object
+      required: [warehouse_id, name, capacity_units, units_in_stock, fill_rate_pct, alert, status]
+      properties:
+        warehouse_id: { type: integer }
+        name: { type: string, examples: ["Paris Nord"] }
+        capacity_units: { type: integer }
+        units_in_stock: { type: integer, description: Snapshot du batch + mouvements reçus depuis par Kafka }
+        fill_rate_pct: { type: number, description: units_in_stock / capacity_units * 100 }
+        alert: { type: boolean, description: Vrai au-dessus de 90 % }
+        status: { type: string, enum: ["normal", "saturation proche"] }
+        events_applied: { type: integer, description: Mouvements de stock appliqués depuis le snapshot }
+        last_event_time: { type: [string, "null"], format: date-time, description: Dernier mouvement pris en compte }
 
     Error:
       type: object

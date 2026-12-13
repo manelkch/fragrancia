@@ -53,3 +53,23 @@ class Summary(BaseModel):
 
 class Health(BaseModel):
     status: Literal["ok", "degraded"]
+
+
+# Onglet Logistique : taux de remplissage lus dans le Data Lake (contracts/dashboard.yaml).
+class WarehouseFill(BaseModel):
+    warehouse_id: int
+    name: str
+    capacity_units: int
+    units_in_stock: int
+    fill_rate_pct: float
+    alert: bool
+    status: Literal["normal", "saturation proche"]
+    events_applied: int | None = None
+    last_event_time: datetime | None = None
+
+
+class WarehouseFillRates(BaseModel):
+    source: Literal["lake"]
+    table: str | None = None
+    computed_at: datetime
+    warehouses: list[WarehouseFill]
