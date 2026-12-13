@@ -343,8 +343,14 @@ services:
       POSTGRES_USER: dashboard_reader
       POSTGRES_PASSWORD: ${DASHBOARD_DB_PASSWORD:?DASHBOARD_DB_PASSWORD manquant dans .env}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+      # Onglet Logistique : lit consumption.warehouse_fill_rate_live avec le compte MinIO LECTEUR
+      # (curated et consumption seulement, jamais raw ni le compte root : moindre privilège).
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_LAKE_READER_USER: ${MINIO_LAKE_READER_USER:?MINIO_LAKE_READER_USER manquant dans .env}
+      MINIO_LAKE_READER_PASSWORD: ${MINIO_LAKE_READER_PASSWORD:?MINIO_LAKE_READER_PASSWORD manquant dans .env}
     depends_on:
       postgres: { condition: service_healthy }
+    # Pas de dépendance à MinIO : lake absent = 503 sur /warehouses seulement, /live continue (dégradation douce).
     restart: unless-stopped
 
   # ---------------- Bonus : conseiller parfums (RAG, Google Gemini, offre gratuite) ----------------

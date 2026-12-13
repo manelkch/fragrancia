@@ -3,3 +3,5 @@ uvicorn[standard]
 psycopg[binary]
 python-dotenv
 -e ../common
+deltalake==1.6.6
+pyarrow==25.0.1

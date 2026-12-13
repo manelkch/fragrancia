@@ -55,9 +55,10 @@ http:
       service: assistant
 
     dashboard-live:
-      # Volet 4 : chiffres et alertes calculés en continu par Spark depuis Kafka (service dashboard).
+      # Volet 4 : chiffres et alertes calculés en continu par Spark depuis Kafka (service dashboard),
+      # et taux de remplissage des entrepôts lus dans le Data Lake (onglet Logistique, volets 2 et 4).
       # Priorité explicite : sinon la règle de Commandes (/v1/dashboard, plus longue) passerait avant.
-      rule: "PathPrefix(`/v1/dashboard/live`)"
+      rule: "PathPrefix(`/v1/dashboard/live`) || PathPrefix(`/v1/dashboard/warehouses`)"
       priority: 100
       entryPoints: [web]
       middlewares: [rate-limit, jwt]

@@ -31,6 +31,7 @@ bash data/generator/load.sh
 | `/v1/graphql` | Catalogue (GraphQL) |
 | `/v1/orders`, `/v1/dashboard/summary` | Commandes (et chiffres d'un jour, lus en base) |
 | `/v1/dashboard/live` | Dashboard : chiffres et alertes calculés en continu depuis Kafka (volet 4) |
+| `/v1/dashboard/warehouses` | Dashboard : taux de remplissage des entrepôts lus dans le Data Lake (onglet Logistique ; repli du front sur `/v1/warehouses` si le lake ne répond pas). Lancer `lake-batch` puis `lake-stream` |
 
 ### Front (application des équipes)
 

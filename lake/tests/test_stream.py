@@ -294,7 +294,12 @@ def test_signal_de_nouveaux_lots_sans_lecture():
     q = SimpleNamespace(recentProgress=[{"batchId": 3, "numInputRows": 0}, {"batchId": 4, "numInputRows": 12}])
     assert new_staging_batches(q, 2) == (True, 4)
     assert new_staging_batches(q, 4) == (False, 4)
-    assert new_staging_batches(SimpleNamespace(recentProgress=[{"batchId": 5, "numInputRows": 0}]), 4) == (False, 5)
+    # Compte rendu à vide n°5 (Spark annonce le prochain lot) : le repère reste à 4...
+    idle = SimpleNamespace(recentProgress=[{"batchId": 5, "numInputRows": 0}])
+    assert new_staging_batches(idle, 4) == (False, 4)
+    # ... donc le vrai lot n°5, quand il arrive avec des lignes, est bien vu (bug corrigé : il était ignoré).
+    real = SimpleNamespace(recentProgress=[{"batchId": 5, "numInputRows": 0}, {"batchId": 5, "numInputRows": 26}])
+    assert new_staging_batches(real, 4) == (True, 5)
     assert new_staging_batches(None, 7) == (False, 7)
     q_raw = SimpleNamespace(lastProgress={"sources": [{
         "endOffset": {"fragrancia.stock-events": {"0": 10, "1": 20}},
