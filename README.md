@@ -69,6 +69,7 @@ Chaque service expose `/metrics` (réseau interne). Les logs ont la forme
 | Commandes | 8001 | `contracts/orders.yaml` | PostgreSQL, schéma `orders` | `cd services/orders && uvicorn app.main:app --reload --port 8001` | `cd services/orders && python -m pytest -v` |
 | Auth | 8005 | `contracts/auth.yaml` | PostgreSQL, schéma `auth` | `cd services/auth && uvicorn app.main:app --reload --port 8005` | `cd services/auth && python -m pytest -v` |
 | Catalogue (GraphQL) | 8002 | `contracts/catalog.graphql` | MongoDB, base `market`, collection `catalog` | `cd services/catalog && uvicorn app.main:app --reload --port 8002` | `cd services/catalog && python -m pytest -v` |
+| Assistant — studio campagnes (bonus RAG) | 8006 | `contracts/assistant.yaml` | aucune (index en mémoire + volume ; embeddings locaux, réponse Google Gemini gratuit) | `cd services/assistant && uvicorn app.main:app --reload --port 8006` | `cd services/assistant && python -m pytest -v` |
 
 Prérequis : `.venv` activé, `pip install -r services/<service>/requirements-dev.txt`, Docker ouvert (bases et tests).
 Le `pip install` se lance **depuis le dossier du service** (`cd services/<service>`) : il installe aussi

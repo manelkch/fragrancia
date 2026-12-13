@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { setToken, whenUnauthorized } from './api/client'
 import Login from './components/Login'
 import Access from './tabs/Access'
+import Advisor from './tabs/Advisor'
 import Catalog from './tabs/Catalog'
 import Logistics from './tabs/Logistics'
 import Observability from './tabs/Observability'
@@ -10,7 +11,7 @@ import Overview from './tabs/Overview'
 import { TABS, allowedTabs } from './tabs/tabs'
 
 // Contenu de chaque onglet.
-const CONTENT = { overview: Overview, orders: Orders, catalog: Catalog, logistics: Logistics, observability: Observability, access: Access }
+const CONTENT = { overview: Overview, orders: Orders, catalog: Catalog, logistics: Logistics, observability: Observability, advisor: Advisor, access: Access }
 
 export default function App() {
   const [user, setUser] = useState(null) // { id, email, roles } une fois connecté

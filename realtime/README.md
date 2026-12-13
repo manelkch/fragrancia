@@ -69,6 +69,13 @@ $t = (Invoke-RestMethod -Method Post http://localhost:8080/v1/auth/login -Conten
       -Body (@{email="analyst@fragrancia.test"; password=$env:DEMO_PASSWORD} | ConvertTo-Json)).access_token
 Invoke-RestMethod http://localhost:8080/v1/dashboard/live -Headers @{Authorization="Bearer $t"} | ConvertTo-Json -Depth 5
 ```
+Sur Mac ou Linux (les commandes `docker compose` des autres blocs sont les mêmes) :
+```bash
+export $(grep '^DEMO_PASSWORD=' .env)
+t=$(curl -s -X POST localhost:8080/v1/auth/login -H 'Content-Type: application/json' \
+      -d "{\"email\":\"analyst@fragrancia.test\",\"password\":\"$DEMO_PASSWORD\"}" | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+curl -s localhost:8080/v1/dashboard/live -H "Authorization: Bearer $t" | python3 -m json.tool
+```
 
 ### Panne volontaire et reprise (exactly-once)
 

@@ -10,7 +10,7 @@ run-name: "${{ github.workflow }} · ${{ github.head_ref || github.ref_name }} �
 
 on:
   push:
-    branches: [main, volet3]
+    branches: [main, volet3, frontend, 'feature/**']
   pull_request:
   workflow_dispatch:              # lancement à la main depuis l'onglet Actions (utile pour la démo)
 

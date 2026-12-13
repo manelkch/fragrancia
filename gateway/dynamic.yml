@@ -44,6 +44,13 @@ http:
       middlewares: [rate-limit, jwt]
       service: catalog
 
+    assistant:
+      # Bonus : conseiller parfums (RAG). Limite d'appels plus basse : chaque question appelle un LLM payant.
+      rule: "PathPrefix(`/v1/assistant`)"
+      entryPoints: [web]
+      middlewares: [assistant-rate-limit, jwt]
+      service: assistant
+
     dashboard-live:
       # Volet 4 : chiffres et alertes calculés en continu par Spark depuis Kafka (service dashboard).
       # Priorité explicite : sinon la règle de Commandes (/v1/dashboard, plus longue) passerait avant.
@@ -87,6 +94,13 @@ http:
       stripPrefix:
         prefixes: ["/v1/observability/prometheus"]
 
+    assistant-rate-limit:
+      # Par adresse IP : 20 questions par minute au plus (coût et quota du fournisseur du LLM).
+      rateLimit:
+        average: 20
+        period: 1m
+        burst: 5
+
     login-rate-limit:
       # Par adresse IP : 5 tentatives de connexion par minute.
       rateLimit:
@@ -113,6 +127,9 @@ http:
     dashboard:
       loadBalancer:
         servers: [{ url: "http://dashboard:8000" }]
+    assistant:
+      loadBalancer:
+        servers: [{ url: "http://assistant:8000" }]
     prometheus:
       loadBalancer:
         servers: [{ url: "http://prometheus:9090" }]

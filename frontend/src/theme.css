@@ -120,3 +120,16 @@ body { background: #E7DDD2; -webkit-font-smoothing: antialiased; letter-spacing:
   .brand { font-size: 22px; }
   .card, .kpi, .prod, .modal { border-radius: 14px; }
 }
+
+/* Studio campagnes : le contenu généré, mis en page comme un texte prêt à publier. */
+.generated .format-badge { font-size: 13px; font-weight: 600; letter-spacing: .02em; padding: 5px 14px; text-transform: uppercase; }
+.generated-title { font-family: var(--brand); font-size: 26px; font-weight: 700; line-height: 1.25; color: var(--accent); margin: 16px 0 10px; }
+/* Un paragraphe par ligne du texte généré, séparés par un espace bien visible. */
+.generated-body { text-align: justify; hyphens: auto; line-height: 1.7; font-size: 15px; margin: 0 0 18px; }
+.generated-body b, .generated-title b { color: var(--ink); font-weight: 700; }
+
+/* La maquette donne width: 100 % à tous les champs d'un formulaire (.f input) : une case à cocher prenait alors
+   toute la ligne. Elle garde sa taille naturelle, aux couleurs du thème. */
+.f input[type=checkbox], .tools input[type=checkbox] {
+  width: auto; padding: 0; margin: 0; flex: none; box-shadow: none; accent-color: var(--accent);
+}

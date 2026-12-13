@@ -7,13 +7,14 @@ export const TABS = [
   { id: 'catalog', label: 'Catalogue', title: 'Catalogue produits', sub: 'MongoDB · CRUD via GraphQL' },
   { id: 'logistics', label: 'Logistique', title: 'Logistique & stocks', sub: 'Entrepôts et taux de remplissage' },
   { id: 'observability', label: 'Observabilité', title: 'Observabilité plateforme', sub: 'Microservices, API & streaming' },
+  { id: 'advisor', label: 'Studio campagnes', title: 'Studio campagnes', sub: 'Bonus — sélections et contenus marketing à partir du catalogue (RAG, Gemini)' },
   { id: 'access', label: 'Accès & rôles', title: 'Accès & rôles', sub: 'Service Auth (schéma PostgreSQL auth)' },
 ]
 
 const TABS_BY_ROLE = {
-  admin: ['overview', 'orders', 'catalog', 'logistics', 'observability', 'access'],
+  admin: ['overview', 'orders', 'catalog', 'logistics', 'observability', 'access', 'advisor'],
   catalog_manager: ['overview', 'catalog'],
-  analyst: ['overview', 'orders', 'catalog', 'logistics', 'observability'],
+  analyst: ['overview', 'orders', 'catalog', 'logistics', 'observability', 'advisor'],
   logistics: ['overview', 'orders', 'catalog', 'logistics'],
 }
 

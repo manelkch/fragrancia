@@ -347,6 +347,22 @@ services:
       postgres: { condition: service_healthy }
     restart: unless-stopped
 
+  # ---------------- Bonus : conseiller parfums (RAG, Google Gemini, offre gratuite) ----------------
+  # Lit les fiches par l'API GraphQL du Catalogue (avec le jeton de la personne qui indexe : aucun compte technique),
+  # garde l'index (vecteurs + fiches) dans un volume. Aucune base de données.
+  assistant:
+    build: { context: ./services, dockerfile: assistant/Dockerfile }
+    container_name: fragrancia-assistant
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      CATALOG_URL: http://catalog:8000
+      ASSISTANT_INDEX_DIR: /index
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    volumes:
+      - assistant-index:/index
+    restart: unless-stopped
+
   frontend:
     # Application React compilée, servie par nginx ; joignable par la gateway : http://localhost:8080
     build: ./frontend
@@ -363,7 +379,7 @@ services:
     volumes:
       - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
       - ./gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
-    depends_on: [auth, catalog, inventory, payments, orders, dashboard, frontend]
+    depends_on: [auth, catalog, inventory, payments, orders, dashboard, assistant, frontend]
     restart: unless-stopped
 
   # ---------------- Volet 4 : temps réel ----------------
@@ -472,3 +488,4 @@ volumes:
   minio-data:
   kafka-data:
   realtime-checkpoints:
+  assistant-index:

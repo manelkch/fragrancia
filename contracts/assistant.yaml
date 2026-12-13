@@ -1,0 +1,201 @@
+openapi: 3.1.0
+info:
+  title: Fragrancia - Service Assistant (studio campagnes marketing, RAG)
+  version: 1.0.0
+  description: >
+    Outil interne de l'équipe marketing (rôle analyst) : compose des sélections de produits et rédige des contenus
+    (newsletter, post réseaux sociaux) en s'appuyant uniquement sur les fiches du catalogue (RAG), produits en stock.
+    1) Index : les fiches actives sont lues via l'API GraphQL du Catalogue et transformées en vecteurs (embeddings).
+    2) Question : filtres exacts (prix, catégorie), puis recherche des fiches les plus proches par le sens,
+    puis vérification du stock (service Stock, via le Catalogue), puis texte rédigé par le LLM à partir de ces seules
+    fiches, qui sont renvoyées comme sources avec leur stock. Questions : analyst et admin ; index : admin.
+
+servers:
+  - url: http://localhost:8006
+
+security:
+  - bearerAuth: []
+
+paths:
+  /v1/assistant/ask:
+    post:
+      summary: Composer une sélection ou un contenu marketing à partir d'une demande
+      operationId: ask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AskRequest"
+      responses:
+        "200":
+          description: Réponse et fiches utilisées (sources)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AskResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: L'index n'est pas encore construit (POST /v1/assistant/index)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Question vide ou filtres invalides
+        "503":
+          description: Le fournisseur du LLM, ou le stock quand le filtre de stock est demandé, ne répond pas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /v1/assistant/index:
+    get:
+      summary: État de l'index (nombre de fiches, date de construction)
+      operationId: getIndexStatus
+      responses:
+        "200":
+          description: État de l'index
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      summary: (Re)construire l'index à partir du catalogue (admin)
+      operationId: buildIndex
+      responses:
+        "200":
+          description: Index construit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          description: Le Catalogue ou le fournisseur d'embeddings ne répond pas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  schemas:
+    AskRequest:
+      type: object
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 3
+          maxLength: 500
+        max_price_cents:
+          type: integer
+          minimum: 1
+          description: Filtre exact, appliqué avant la recherche
+        category:
+          type: string
+          description: Filtre exact sur la catégorie (ex. Eau de Parfum)
+        min_stock:
+          type: integer
+          minimum: 0
+          default: 1
+          description: Stock minimum de chaque produit retenu (1 = en stock ; 0 = ne pas vérifier le stock)
+        format:
+          type: string
+          enum: [selection, newsletter, social]
+          default: selection
+          description: selection = liste argumentée ; newsletter = un paragraphe ; social = post court avec hashtags
+        top_k:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 5
+
+    Source:
+      type: object
+      required: [product_id, name, category, price_cents, score]
+      properties:
+        product_id:
+          type: integer
+        name:
+          type: string
+        brand:
+          type: string
+        category:
+          type: string
+        price_cents:
+          type: integer
+        stock:
+          type: integer
+          description: Quantité en stock (service Stock), absente si le stock n'a pas été vérifié
+        score:
+          type: number
+          description: Similarité entre la question et la fiche (cosinus, entre -1 et 1)
+
+    AskResponse:
+      type: object
+      required: [answer, sources, model, format]
+      properties:
+        answer:
+          type: string
+        format:
+          type: string
+          enum: [selection, newsletter, social]
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/Source"
+        model:
+          type: string
+
+    IndexStatus:
+      type: object
+      required: [ready, products]
+      properties:
+        ready:
+          type: boolean
+        products:
+          type: integer
+        built_at:
+          type: string
+          format: date-time
+        embedding_model:
+          type: string
+
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+
+  responses:
+    Unauthorized:
+      description: Jeton absent ou invalide
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Le rôle ne permet pas cette action
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

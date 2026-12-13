@@ -5,7 +5,7 @@ run-name: "${{ github.workflow }} · ${{ github.head_ref || github.ref_name }} �
 
 on:
   push:
-    branches: [main, volet3, frontend]
+    branches: [main, volet3, frontend, 'feature/**']
   pull_request:
 
 jobs:
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false            # un service en échec n'arrête pas les autres : on voit tout
       matrix:
-        service: [auth, catalog, inventory, orders, payments, dashboard]
+        service: [auth, catalog, inventory, orders, payments, dashboard, assistant]
     env:
       # Pas de .env sur GitHub. Valeurs de TEST uniquement (aucun secret) : config.py exige ces variables,
       # puis les conftest les remplacent par celles de la base jetable.

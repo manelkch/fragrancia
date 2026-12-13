@@ -76,6 +76,7 @@ DEMO_USERS = [
     ("analyst@fragrancia.test", "analyst"),
     ("logistics@fragrancia.test", "logistics"),
     ("svc-orders@fragrancia.test", "service_account"),
+    ("svc-catalog@fragrancia.test", "service_account"),
 ]
 
 OLIST_STATUS = {  # statut Olist -> statut Fragrancia

@@ -20,6 +20,8 @@ INSERT INTO auth.users (id, email, password_hash, is_active, created_at) VALUES 
 INSERT INTO auth.user_roles (user_id, role_id) VALUES (4, 4);
 INSERT INTO auth.users (id, email, password_hash, is_active, created_at) VALUES (5, 'svc-orders@fragrancia.test', crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());
 INSERT INTO auth.user_roles (user_id, role_id) VALUES (5, 5);
+INSERT INTO auth.users (id, email, password_hash, is_active, created_at) VALUES (6, 'svc-catalog@fragrancia.test', crypt(:'demo_password', gen_salt('bf', 10)), TRUE, now());
+INSERT INTO auth.user_roles (user_id, role_id) VALUES (6, 5);
 DO $$ BEGIN PERFORM setval(pg_get_serial_sequence('auth.users', 'id'), (SELECT MAX(id) FROM auth.users)); END $$;
 DO $$ BEGIN PERFORM setval(pg_get_serial_sequence('auth.roles', 'id'), (SELECT MAX(id) FROM auth.roles)); END $$;
 COMMIT;

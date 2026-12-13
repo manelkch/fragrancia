@@ -10,7 +10,7 @@ scrape_configs:
   - job_name: services
     honor_labels: true   # garde le label service posé par le code
     static_configs:
-      - targets: ["auth:8000", "catalog:8000", "inventory:8000", "payments:8000", "orders:8000", "dashboard:8000"]
+      - targets: ["auth:8000", "catalog:8000", "inventory:8000", "payments:8000", "orders:8000", "dashboard:8000", "assistant:8000"]
     relabel_configs:
       # « orders:8000 » -> service="orders" : un nom lisible dans les tableaux et les alertes.
       - source_labels: [__address__]
