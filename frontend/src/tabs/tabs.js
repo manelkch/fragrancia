@@ -27,3 +27,8 @@ export function allowedTabs(roles) {
 export function canEditCatalog(roles) {
   return roles.includes('admin') || roles.includes('catalog_manager')
 }
+
+// Un client du site (rôle customer, sans rôle interne) va dans la boutique, pas dans l'espace équipe.
+export function isCustomer(roles) {
+  return roles.includes('customer') && !roles.some((r) => r in TABS_BY_ROLE || r === 'service_account')
+}

@@ -12,3 +12,7 @@ class ProductUnavailable(Exception):
 
 class ServiceUnavailable(Exception):
     """Un service appelé ne répond pas ou répond une erreur inattendue."""
+
+
+class CustomerAccountNotLinked(Exception):
+    """Compte client (rôle customer) sans client correspondant dans orders.customers."""

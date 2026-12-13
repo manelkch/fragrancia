@@ -69,6 +69,7 @@ ROLES = [
     ("analyst", "Équipe BI et marketing : lecture seule"),
     ("logistics", "Équipe logistique : lire les commandes, mettre à jour stocks et entrepôts"),
     ("service_account", "Compte technique utilisé entre services"),
+    ("customer", "Client du site : lire le catalogue, commander, lire ses propres commandes"),
 ]
 DEMO_USERS = [
     ("admin@fragrancia.test", "admin"),
@@ -77,6 +78,10 @@ DEMO_USERS = [
     ("logistics@fragrancia.test", "logistics"),
     ("svc-orders@fragrancia.test", "service_account"),
     ("svc-catalog@fragrancia.test", "service_account"),
+    # Comptes clients de démo : même email que des clients existants (orders.customers 1 et 2), c'est ce qui
+    # rattache le compte au client (le jeton ne contient pas d'email).
+    ("lucie.marie@example.com", "customer"),
+    ("andre.traore@example.com", "customer"),
 ]
 
 OLIST_STATUS = {  # statut Olist -> statut Fragrancia

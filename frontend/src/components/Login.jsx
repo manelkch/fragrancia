@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { login } from '../api/client'
 
 // Page de connexion : email + mot de passe -> jeton JWT (15 min) -> utilisateur connecté.
-export default function Login({ onLogin }) {
+export default function Login({ onLogin, onBrowse, onCancel, title = 'Connectez-vous avec un compte de l’équipe.' }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -25,7 +25,7 @@ export default function Login({ onLogin }) {
   return (
     <form className="card login" onSubmit={handleSubmit}>
       <div className="brand" style={{ color: 'var(--ink)', padding: '0 0 4px' }}>Fragrancia</div>
-      <p className="sub" style={{ margin: '0 0 16px' }}>Connectez-vous avec un compte de l’équipe.</p>
+      <p className="sub" style={{ margin: '0 0 16px' }}>{title}</p>
       <div className="f">
         <label htmlFor="email">Email</label>
         <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
@@ -40,6 +40,16 @@ export default function Login({ onLogin }) {
       <button className="btn pri" type="submit" disabled={loading} style={{ width: '100%' }}>
         {loading ? 'Connexion…' : 'Se connecter'}
       </button>
+      {onBrowse && (
+        <button type="button" className="btn" style={{ width: '100%', marginTop: 10 }} onClick={onBrowse}>
+          Parcourir la boutique sans compte
+        </button>
+      )}
+      {onCancel && (
+        <button type="button" className="btn" style={{ width: '100%', marginTop: 10 }} onClick={onCancel}>
+          Annuler
+        </button>
+      )}
     </form>
   )
 }

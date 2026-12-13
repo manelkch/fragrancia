@@ -1,9 +1,9 @@
 from fragrancia_common.outbox import ORDER_TOPIC, add_event
 from prometheus_client import Counter
 
-from app.clients import catalog_client, inventory_client, payment_client
+from app.clients import auth_client, catalog_client, inventory_client, payment_client
 from app.db import get_connection
-from app.exceptions import CustomerNotFound, OrderNotFound
+from app.exceptions import CustomerAccountNotLinked, CustomerNotFound, OrderNotFound
 from app.repositories import customer_repository as customer_repo
 from app.repositories import idempotency_repository as idem_repo
 from app.repositories import order_repository as order_repo
@@ -21,9 +21,19 @@ def get_order(order_id: int) -> dict:
         return _load(conn, order_id)
 
 
-def list_orders(limit: int, status: str | None, product_id: int | None) -> list[dict]:
+def list_orders(limit: int, status: str | None, product_id: int | None, customer_id: int | None = None) -> list[dict]:
     with get_connection() as conn:
-        return order_repo.list_recent(conn, limit, status, product_id)
+        return order_repo.list_recent(conn, limit, status, product_id, customer_id)
+
+
+def customer_id_for(authorization: str) -> int:
+    """Le client (orders.customers) qui correspond au compte connecté : email du compte (Auth) -> client."""
+    email = auth_client.account_email(authorization)
+    with get_connection() as conn:
+        customer_id = customer_repo.find_id_by_email(conn, email)
+    if customer_id is None:
+        raise CustomerAccountNotLinked(email)
+    return customer_id
 
 
 # Métrique métier : commandes terminées, par statut final (PAID, PAYMENT_FAILED, CANCELLED).

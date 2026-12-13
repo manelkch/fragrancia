@@ -133,3 +133,9 @@ body { background: #E7DDD2; -webkit-font-smoothing: antialiased; letter-spacing:
 .f input[type=checkbox], .tools input[type=checkbox] {
   width: auto; padding: 0; margin: 0; flex: none; box-shadow: none; accent-color: var(--accent);
 }
+
+/* Mini-boutique des clients : pas de menu latéral, une barre en haut. */
+.shop { min-height: 100vh; max-width: 1440px; margin: 0 auto; background: var(--bg); }
+.shop-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+            padding: 14px 28px; background: var(--side); }
+.shop .login { margin-top: 10vh; }

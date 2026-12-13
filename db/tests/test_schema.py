@@ -13,8 +13,8 @@ def test_le_seed_complet_se_charge(conn):
         "SELECT (SELECT count(*) FROM orders.orders), (SELECT count(*) FROM orders.order_items), "
         "(SELECT count(*) FROM payments.payments), (SELECT count(*) FROM inventory.stock), "
         "(SELECT count(*) FROM auth.users)").fetchone()
-    # 6 comptes : 4 comptes de démo + svc-orders + svc-catalog (compte technique du Catalogue, ajouté le 13/12)
-    assert counts == (3162, 3242, 3162, 2000, 6)
+    # 8 comptes : 4 internes + svc-orders + svc-catalog + 2 clients (rôle customer, exigence du 13/12)
+    assert counts == (3162, 3242, 3162, 2000, 8)
 
 
 @pytest.mark.parametrize("sql, erreur", [
