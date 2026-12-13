@@ -39,9 +39,12 @@ http:
       service: payments
 
     catalog:
+      # Catalogue public en lecture (exigence du 13/12 : les clients le consultent sans compte). GraphQL n'a qu'une
+      # adresse pour lire et écrire : la gateway ne peut pas les distinguer, c'est le service Catalogue qui exige un
+      # jeton valide et un rôle admin / catalog_manager pour les mutations (et refuse tout jeton faux : 401).
       rule: "Path(`/v1/graphql`)"
       entryPoints: [web]
-      middlewares: [rate-limit, jwt]
+      middlewares: [rate-limit]
       service: catalog
 
     assistant:

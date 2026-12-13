@@ -24,9 +24,29 @@ def test_code_matches_contract():
         assert find_dangerous_changes(old, new) == []
 
 
-def test_graphql_needs_a_token():
-    response = TestClient(app).post("/v1/graphql", json={"query": "{ categories }"})
+def test_anonymous_visitor_can_read_the_catalog():
+    # Exigence du 13/12 : un client consulte le catalogue sans se connecter.
+    response = TestClient(app).post("/v1/graphql", json={"query": "{ product(productId: 1) { name priceCents } }"})
+    assert response.status_code == 200
+    assert response.json()["data"]["product"] == {"name": "Joop! Homme", "priceCents": 2790}
+
+
+def test_a_wrong_token_is_still_refused_with_401():
+    response = TestClient(app).post("/v1/graphql", json={"query": "{ categories }"},
+                                    headers={"Authorization": "Bearer faux.jeton.signature"})
     assert response.status_code == 401
+
+
+def test_anonymous_visitor_cannot_modify_the_catalog():
+    mutation = "mutation { archiveProduct(productId: 1) { status } }"
+    response = TestClient(app).post("/v1/graphql", json={"query": mutation})
+    assert response.json()["errors"][0]["extensions"]["code"] == "UNAUTHENTICATED"
+
+
+def test_customer_reads_but_cannot_modify(gql):
+    assert gql("{ product(productId: 1) { name } }", roles=("customer",))["data"]["product"]["name"] == "Joop! Homme"
+    result = gql("mutation { archiveProduct(productId: 1) { status } }", roles=("customer",))
+    assert result["errors"][0]["extensions"]["code"] == "FORBIDDEN"
 
 
 def test_orders_service_query_is_supported(gql):

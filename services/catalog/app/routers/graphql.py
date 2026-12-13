@@ -4,7 +4,7 @@ from typing import Optional
 
 import strawberry
 from fastapi import Depends, Request
-from fragrancia_common.security import current_user
+from fragrancia_common.security import optional_user
 from graphql import GraphQLError
 from strawberry.fastapi import GraphQLRouter
 
@@ -28,6 +28,9 @@ def _unavailable(e: ServiceUnavailable) -> GraphQLError:
 
 def _require_editor(info: strawberry.Info) -> None:
     user = info.context["user"]
+    if user is None:  # client non connecté : il peut lire le catalogue, jamais le modifier
+        logger.warning("401 POST /v1/graphql refusé : mutation sans jeton")
+        raise _error("Connexion requise pour modifier le catalogue", "UNAUTHENTICATED")
     if not set(user["roles"]) & EDITORS:
         logger.warning(
             "403 POST /v1/graphql refusé : mutation, sub=%s roles=%s attendus=%s",
@@ -140,8 +143,10 @@ class Mutation:
 schema = strawberry.Schema(query=Query, mutation=Mutation)
 
 
-def get_context(request: Request, user: dict = Depends(current_user)) -> dict:
-    # current_user : 401 si le jeton est absent ou invalide, avant même de lire la requête GraphQL.
+def get_context(request: Request, user: dict | None = Depends(optional_user)) -> dict:
+    # Catalogue PUBLIC en lecture (exigence du 13/12 : les clients consultent sans se connecter).
+    # optional_user : pas de jeton -> anonyme (None) ; jeton fourni mais faux ou expiré -> 401 HTTP, comme partout.
+    # Les mutations exigent un jeton ET un rôle admin / catalog_manager (_require_editor).
     return {"user": user, "authorization": request.headers.get("authorization")}
 
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { setToken, whenUnauthorized } from './api/client'
 import Login from './components/Login'
+import Shop from './shop/Shop'
 import Access from './tabs/Access'
 import Advisor from './tabs/Advisor'
 import Catalog from './tabs/Catalog'
@@ -8,7 +9,7 @@ import Logistics from './tabs/Logistics'
 import Observability from './tabs/Observability'
 import Orders from './tabs/Orders'
 import Overview from './tabs/Overview'
-import { TABS, allowedTabs } from './tabs/tabs'
+import { TABS, allowedTabs, isCustomer } from './tabs/tabs'
 
 // Contenu de chaque onglet.
 const CONTENT = { overview: Overview, orders: Orders, catalog: Catalog, logistics: Logistics, observability: Observability, advisor: Advisor, access: Access }
@@ -16,17 +17,25 @@ const CONTENT = { overview: Overview, orders: Orders, catalog: Catalog, logistic
 export default function App() {
   const [user, setUser] = useState(null) // { id, email, roles } une fois connecté
   const [tab, setTab] = useState('overview')
+  const [shopping, setShopping] = useState(false) // boutique ouverte sans compte
 
   function logout() {
     setToken(null)
     setUser(null)
+    setShopping(false) // retour à la page de connexion (la boutique se rouvre d'un clic)
   }
 
   // Si une API répond 401 (jeton expiré après 15 min), on revient à la page de connexion.
   useEffect(() => whenUnauthorized(logout), [])
 
+  // Clients (exigence du 13/12) : la boutique, consultable sans compte ; un client connecté y reste.
+  if ((!user && shopping) || (user && isCustomer(user.roles))) {
+    return <Shop user={user} onLogin={setUser} onLogout={() => { logout(); setShopping(true) }}
+                 onLeave={() => setShopping(false)} />
+  }
+
   if (!user) {
-    return <Login onLogin={(u) => { setUser(u); setTab('overview') }} />
+    return <Login onLogin={(u) => { setUser(u); setTab('overview') }} onBrowse={() => setShopping(true)} />
   }
 
   const allowed = allowedTabs(user.roles)

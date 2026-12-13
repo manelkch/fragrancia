@@ -77,7 +77,13 @@ Le `pip install` se lance **depuis le dossier du service** (`cd services/<servic
 Le `.env` doit contenir `JWT_SECRET` (au moins 32 caractères aléatoires).
 
 **Sécurité :** toutes les routes demandent un jeton (`Authorization: Bearer ...`), obtenu par
-`POST /v1/auth/login` ; jeton de 15 min (sub, roles, exp). 401 sans jeton ou jeton invalide, 403 si le rôle ne
+`POST /v1/auth/login` ; jeton de 15 min (sub, roles, exp). **Exceptions publiques :** le login et la **lecture du
+catalogue** (`/v1/graphql`, pour les clients non connectés ; un jeton fourni est quand même vérifié, et les
+modifications exigent admin ou catalog_manager).
+**Clients (rôle `customer`) :** boutique accessible depuis la page de connexion (« Parcourir la boutique sans
+compte ») ; pour commander, connexion avec un compte client (démo : `lucie.marie@example.com`,
+`andre.traore@example.com`, mot de passe `DEMO_PASSWORD`). Un client commande pour lui-même (son `customer_id` est
+déduit de son jeton) et ne lit que ses commandes (celle d'un autre : 403, refus écrit dans les logs). 401 sans jeton ou jeton invalide, 403 si le rôle ne
 suffit pas (matrice des droits des consignes) ; chaque refus est écrit dans les logs. Commandes appelle Stock,
 Paiement et Catalogue avec le compte technique `svc-orders@fragrancia.test` (rôle `service_account`).
 Documentation interactive d'un service lancé : `http://localhost:<port>/docs`.

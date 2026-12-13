@@ -57,6 +57,25 @@ def current_user(
         _refuse(request, 401, "jeton invalide", "Jeton invalide")
 
 
+def optional_user(
+    request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)
+) -> dict | None:
+    """Pour les lectures publiques (catalogue consulté par un client non connecté) :
+    pas de jeton -> None (anonyme) ; un jeton est fourni -> il est vérifié comme partout (401 s'il est faux)."""
+    if credentials is None:
+        return None
+    return current_user(request, credentials)
+
+
+INTERNAL_ROLES = {"admin", "catalog_manager", "analyst", "logistics", "service_account"}
+
+
+def is_customer_only(user: dict) -> bool:
+    """Vrai pour un client du site : rôle customer et aucun rôle interne. Ses droits portent sur SES données."""
+    roles = set(user.get("roles") or [])
+    return "customer" in roles and not roles & INTERNAL_ROLES
+
+
 def require_roles(*allowed: str):
     """403 si l'utilisateur n'a aucun des rôles autorisés (après le contrôle 401)."""
 
