@@ -58,7 +58,12 @@ input ProductUpdate {
 }
 
 type Query {
-  """Liste filtrable et paginée (limit entre 1 et 100)."""
+  """
+  Liste filtrable et paginée (limit entre 1 et 100).
+  search (3 lettres ou plus) : mots entiers cherchés dans le nom et la description (index texte, les plus
+  pertinents d'abord) ; si aucun mot entier ne correspond, recherche d'un morceau du nom (ex. "Dio" trouve "Dior").
+  search de 1 ou 2 lettres : morceau du nom directement (un mot si court est ambigu, ex. "di").
+  """
   products(category: String = null, status: ProductStatus = null, search: String = null, limit: Int! = 20, offset: Int! = 0): [Product!]!
 
   """Un produit, ou null s'il n'existe pas."""
