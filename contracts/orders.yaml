@@ -1,0 +1,332 @@
+openapi: 3.1.0
+info:
+  title: Fragrancia - Service Commandes
+  version: 1.0.0
+  description: >
+    Crée et lit les commandes. Orchestre les autres services : demande le prix au Catalogue, réserve le
+    stock (Stock), fait payer (Paiement) et rend le stock si le paiement est refusé (Saga).
+
+servers:
+  - url: http://localhost:8001
+
+security:
+  - bearerAuth: []
+
+paths:
+  /v1/orders:
+    get:
+      summary: Lister les commandes récentes
+      operationId: listOrders
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/OrderStatus"
+        - name: product_id
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+          description: Seulement les commandes qui contiennent ce produit
+      responses:
+        "200":
+          description: Les commandes, de la plus récente à la plus ancienne
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrderSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+    post:
+      summary: Passer une commande (Saga - réserver, payer, rendre le stock si le paiement échoue)
+      operationId: createOrder
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Identifiant unique de la demande, choisi par le client. La même clé renvoie la même commande.
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderRequest"
+      responses:
+        "201":
+          description: Commande créée, avec son statut final (PAID, PAYMENT_FAILED ou CANCELLED si stock insuffisant)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "200":
+          description: Cette clé d'idempotence a déjà été utilisée, la commande existante est renvoyée sans être rejouée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          description: Données invalides, client inconnu, ou produit inconnu ou inactif dans le catalogue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Un service appelé (Catalogue, Stock, Paiement) ne répond pas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /v1/orders/{order_id}:
+    get:
+      summary: Lire une commande avec ses lignes
+      operationId: getOrder
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: La commande et ses lignes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Commande introuvable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /v1/dashboard/summary:
+    get:
+      summary: Chiffres du jour pour la vue d'ensemble (calculés depuis les commandes et l'API Stock)
+      operationId: getDashboardSummary
+      parameters:
+        - name: day
+          in: query
+          required: false
+          description: Jour à résumer (AAAA-MM-JJ, heure UTC). Par défaut, aujourd'hui.
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: Chiffres du jour ; stock vaut null si le service Stock ne répond pas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /health:
+    get:
+      summary: État du service et de ses dépendances (circuit breakers)
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: ok si tous les circuits sont fermés, degraded si au moins un est ouvert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+
+components:
+  schemas:
+    DashboardSummary:
+      type: object
+      required: [day, orders_count, revenue_cents, average_basket_cents, payment_failed_count, orders_by_hour, stock]
+      properties:
+        day:
+          type: string
+          format: date
+        orders_count:
+          type: integer
+          description: Toutes les commandes passées ce jour-là
+        revenue_cents:
+          type: integer
+          description: Chiffre d'affaires des commandes payées (PAID, PREPARING, SHIPPED, DELIVERED)
+        average_basket_cents:
+          type: integer
+          description: Panier moyen des commandes payées (0 s'il n'y en a pas)
+        payment_failed_count:
+          type: integer
+        orders_by_hour:
+          type: array
+          description: 24 valeurs, de 0 h à 23 h (UTC)
+          items:
+            $ref: "#/components/schemas/HourCount"
+        stock:
+          description: Ruptures, lues auprès du service Stock ; null si Stock ne répond pas
+          oneOf:
+            - $ref: "#/components/schemas/StockOverview"
+            - type: "null"
+
+    HourCount:
+      type: object
+      required: [hour, count]
+      properties:
+        hour:
+          type: integer
+          minimum: 0
+          maximum: 23
+        count:
+          type: integer
+
+    StockOverview:
+      type: object
+      required: [total_products, out_of_stock_count, out_of_stock_rate_pct, low_stock]
+      properties:
+        total_products:
+          type: integer
+        out_of_stock_count:
+          type: integer
+        out_of_stock_rate_pct:
+          type: number
+        low_stock:
+          type: array
+          items:
+            $ref: "#/components/schemas/LowStockItem"
+
+    LowStockItem:
+      type: object
+      required: [product_id, quantity]
+      properties:
+        product_id:
+          type: integer
+        quantity:
+          type: integer
+
+    Health:
+      type: object
+      required: [status, dependencies]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        dependencies:
+          type: object
+          description: État du circuit de chaque service appelé (closed, open, half-open)
+          additionalProperties:
+            type: string
+            enum: [closed, open, half-open]
+
+    OrderStatus:
+      type: string
+      enum: [PENDING, PAID, PREPARING, SHIPPED, DELIVERED, PAYMENT_FAILED, CANCELLED]
+
+    OrderItemRequest:
+      type: object
+      required: [product_id, quantity]
+      properties:
+        product_id:
+          type: integer
+          minimum: 1
+        quantity:
+          type: integer
+          minimum: 1
+
+    OrderRequest:
+      type: object
+      required: [customer_id, items]
+      properties:
+        customer_id:
+          type: integer
+          minimum: 1
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/OrderItemRequest"
+
+    OrderItem:
+      type: object
+      required: [product_id, quantity, unit_price_cents]
+      properties:
+        product_id:
+          type: integer
+        quantity:
+          type: integer
+        unit_price_cents:
+          type: integer
+
+    Order:
+      type: object
+      required: [id, customer_id, status, total_cents, created_at, items]
+      properties:
+        id:
+          type: integer
+        customer_id:
+          type: integer
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        total_cents:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItem"
+
+    OrderSummary:
+      type: object
+      required: [id, customer_id, customer_name, status, total_cents, created_at]
+      properties:
+        id:
+          type: integer
+        customer_id:
+          type: integer
+        customer_name:
+          type: string
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        total_cents:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+
+  responses:
+    Unauthorized:
+      description: Jeton absent ou invalide
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Le rôle ne permet pas cette action
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"

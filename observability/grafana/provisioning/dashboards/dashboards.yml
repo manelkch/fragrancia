@@ -1,0 +1,8 @@
+# Les tableaux de bord du dossier dashboards/ sont chargés automatiquement (versionnés dans Git).
+apiVersion: 1
+providers:
+  - name: fragrancia
+    folder: Fragrancia
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

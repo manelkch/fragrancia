@@ -1,0 +1,111 @@
+# Intégration continue : à chaque push et pull request, GitHub lance les tests de chaque service et vérifie le front
+# sur une machine propre (bases PostgreSQL et MongoDB jetables créées par testcontainers, Docker est fourni).
+name: Tests volet 3
+run-name: "${{ github.workflow }} · ${{ github.head_ref || github.ref_name }} · ${{ github.event_name == 'pull_request' && format('PR #{0}', github.event.number) || github.event_name }}"
+
+on:
+  push:
+    branches: [main, volet3, frontend, 'feature/**']
+  pull_request:
+
+jobs:
+  tests:
+    name: Tests ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false            # un service en échec n'arrête pas les autres : on voit tout
+      matrix:
+        service: [auth, catalog, inventory, orders, payments, dashboard, assistant]
+    env:
+      # Pas de .env sur GitHub. Valeurs de TEST uniquement (aucun secret) : config.py exige ces variables,
+      # puis les conftest les remplacent par celles de la base jetable.
+      POSTGRES_DB: test
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      MONGO_INITDB_ROOT_USERNAME: test
+      MONGO_INITDB_ROOT_PASSWORD: test
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"   # même version que les images Docker
+          cache: pip
+          cache-dependency-path: services/${{ matrix.service }}/requirements*.txt
+
+      - name: Installer les dépendances (et services/common)
+        run: pip install -r requirements-dev.txt
+
+      - name: Lancer les tests
+        run: python -m pytest -v
+
+  front:
+    name: Front (lint et build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "20"         # même version que l'image Docker du front
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installer les dépendances (versions exactes du package-lock.json)
+        run: npm ci
+
+      - name: Vérifier le code (ESLint)
+        run: npm run lint
+
+      - name: Compiler le site
+        run: npm run build
+
+  contrats:
+    name: Contrats et docker-compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Valider les contrats OpenAPI
+        run: |
+          pip install openapi-spec-validator
+          openapi-spec-validator contracts/auth.yaml contracts/inventory.yaml contracts/orders.yaml contracts/payments.yaml contracts/dashboard.yaml
+
+      - name: Valider docker-compose.yml (variables factices)
+        run: |
+          touch .env
+          docker compose config --quiet
+        env:
+          POSTGRES_DB: x
+          POSTGRES_USER: x
+          POSTGRES_PASSWORD: x
+          MONGO_INITDB_ROOT_USERNAME: x
+          MONGO_INITDB_ROOT_PASSWORD: x
+          JWT_SECRET: x
+          DEMO_PASSWORD: x
+          GRAFANA_ADMIN_PASSWORD: x
+          # Volets 1 et 2 : rôles PostgreSQL par service, data lake, compte MinIO en lecture seule
+          ORDERS_DB_PASSWORD: x
+          PAYMENTS_DB_PASSWORD: x
+          INVENTORY_DB_PASSWORD: x
+          AUTH_DB_PASSWORD: x
+          LAKE_DB_PASSWORD: x
+          PII_SALT: x
+          MINIO_ROOT_USER: x
+          MINIO_ROOT_PASSWORD: x
+          MINIO_LAKE_READER_USER: x
+          MINIO_LAKE_READER_PASSWORD: x
+          # Volet 4 : relais de l'outbox, job Spark temps réel, tableau de bord
+          OUTBOX_RELAY_DB_PASSWORD: x
+          REALTIME_DB_PASSWORD: x
+          DASHBOARD_DB_PASSWORD: x

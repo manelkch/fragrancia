@@ -1,0 +1,30 @@
+# Configuration statique de la gateway Traefik (lue au démarrage).
+# Point d'entrée unique de Fragrancia : http://localhost:8080 (seul port publié pour les API).
+
+entryPoints:
+  web:
+    address: ":80"
+  metrics:
+    # Métriques de la gateway pour Prometheus (réseau interne uniquement, port non publié).
+    address: ":8082"
+
+providers:
+  # Routes décrites dans un fichier versionné (pas d'accès au socket Docker : plus sûr).
+  file:
+    filename: /etc/traefik/dynamic.yml
+    watch: true
+
+api:
+  # Tableau de bord Traefik (routes, middlewares, santé) sur http://localhost:8081 ; usage local uniquement.
+  dashboard: true
+  insecure: true
+
+log:
+  level: INFO
+
+# Une ligne par requête : qui, quoi, code de réponse, durée.
+accessLog: {}
+
+metrics:
+  prometheus:
+    entryPoint: metrics

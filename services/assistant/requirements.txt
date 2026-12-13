@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+python-dotenv
+httpx
+numpy
+# Versions fixées : testées le 13/12/2026 (google-genai 3.x passe par l'API v1, où le modèle n'existe pas).
+google-genai==2.33.0
+fastembed==0.9.1
+-e ../common

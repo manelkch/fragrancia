@@ -1,0 +1,306 @@
+openapi: 3.1.0
+info:
+  title: Fragrancia - Service Stock
+  version: 1.0.0
+  description: >
+    Gère les entrepôts et les quantités en stock. Réserve du stock pour une commande et le rend
+    si le paiement échoue (Saga). Un produit est rangé dans un seul entrepôt.
+
+servers:
+  - url: http://localhost:8003
+
+security:
+  - bearerAuth: []
+
+paths:
+  /v1/warehouses:
+    get:
+      summary: Lister les entrepôts avec leur taux de remplissage
+      operationId: listWarehouses
+      responses:
+        "200":
+          description: Les entrepôts, avec le nombre d'unités stockées et le taux de remplissage
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Warehouse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /v1/inventory/alerts:
+    get:
+      summary: Ruptures et produits bientôt en rupture (pour la vue d'ensemble)
+      operationId: getStockAlerts
+      parameters:
+        - name: threshold
+          in: query
+          required: false
+          description: Un produit est « bientôt en rupture » si sa quantité est inférieure ou égale à ce seuil
+          schema: { type: integer, minimum: 0, default: 5 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      responses:
+        "200":
+          description: Nombre de produits, nombre en rupture, taux de rupture et produits les plus bas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockAlerts"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /v1/inventory/{product_id}:
+    get:
+      summary: Lire le stock d'un produit
+      operationId: getStock
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Le produit avec son lieu de stockage et la quantité restante
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    put:
+      summary: Créer ou modifier le stock d'un produit
+      operationId: updateStock
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StockUpdate"
+      responses:
+        "200":
+          description: Le stock du produit mis à jour
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockItem"
+        "201":
+          description: Stock créé (le produit n'avait pas encore de stock)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          description: Données invalides ou entrepôt inconnu
+
+
+  /v1/reservations:
+    post:
+      summary: Réserver le stock d'une commande (tout ou rien)
+      operationId: createReservation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReservationRequest"
+      responses:
+        "201":
+          description: Stock réservé pour tous les produits de la commande
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reservation"
+        "200":
+          description: Une réservation existait déjà pour cette commande, elle est renvoyée sans être rejouée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reservation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Stock insuffisant (ou produit inconnu) pour au moins un produit, rien n'est réservé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Données invalides (liste vide, quantité nulle...)
+
+  /v1/reservations/{order_id}/release:
+    post:
+      summary: Rendre le stock réservé pour une commande (compensation de la Saga)
+      operationId: releaseReservation
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Stock rendu (ou déjà rendu, rien n'est rejoué), réservation RELEASED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reservation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Aucune réservation pour cette commande
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  schemas:
+    Warehouse:
+      type: object
+      required: [id, name, capacity_units, stock_units, fill_rate_pct]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        capacity_units:
+          type: integer
+        stock_units:
+          type: integer
+        fill_rate_pct:
+          type: number
+
+    ReservationItem:
+      type: object
+      required: [product_id, quantity]
+      properties:
+        product_id:
+          type: integer
+          minimum: 1
+        quantity:
+          type: integer
+          minimum: 1
+
+    ReservationRequest:
+      type: object
+      required: [order_id, items]
+      properties:
+        order_id:
+          type: integer
+          minimum: 1
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ReservationItem"
+
+    Reservation:
+      type: object
+      required: [order_id, status, items]
+      properties:
+        order_id:
+          type: integer
+        status:
+          type: string
+          enum: [RESERVED, RELEASED]
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReservationItem"
+    
+    StockItem:
+      type: object
+      required: [product_id, warehouse_id, quantity]
+      properties:
+        product_id:
+          type: integer
+        warehouse_id:
+          type: integer
+        quantity:
+          type: integer
+
+    StockAlerts:
+      type: object
+      required: [total_products, out_of_stock_count, out_of_stock_rate_pct, low_stock]
+      properties:
+        total_products:
+          type: integer
+        out_of_stock_count:
+          type: integer
+        out_of_stock_rate_pct:
+          type: number
+        low_stock:
+          type: array
+          description: Produits sous le seuil, du plus bas au plus haut
+          items:
+            $ref: "#/components/schemas/StockItem"
+
+    StockUpdate:
+      type: object
+      required: [warehouse_id, quantity]
+      properties:
+        warehouse_id:
+          type: integer
+          minimum: 1
+        quantity:
+          type: integer
+          minimum: 0
+
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+
+  responses:
+    Unauthorized:
+      description: Jeton absent ou invalide
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: Le rôle ne permet pas cette action
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    
+    NotFound:
+      description: Aucun stock pour ce produit
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

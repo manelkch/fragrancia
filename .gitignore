@@ -1,0 +1,10 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+*.egg-info/
+
+# Sauvegardes (volet 1) : contiennent des données personnelles, jamais dans Git
+backups/
+.assistant-index/

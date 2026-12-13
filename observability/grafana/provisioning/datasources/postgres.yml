@@ -1,0 +1,17 @@
+# Volet 4 : lecture des résultats du temps réel (schéma realtime) et du stock, en LECTURE SEULE (rôle
+# dashboard_reader). Le mot de passe vient de l'environnement du conteneur (.env), jamais de ce fichier.
+apiVersion: 1
+datasources:
+  - name: PostgreSQL temps réel
+    uid: realtime-pg
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: dashboard_reader
+    jsonData:
+      database: $POSTGRES_DB
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+    secureJsonData:
+      password: $DASHBOARD_DB_PASSWORD

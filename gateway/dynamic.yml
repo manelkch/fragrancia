@@ -1,0 +1,138 @@
+# Routes, contrôles et services de la gateway (rechargé à chaud quand le fichier change).
+#
+# Chaque requête :  limite d'appels -> vérification du JWT (auprès du service Auth) -> service.
+# Les services revérifient le jeton et les rôles eux-mêmes (défense en profondeur).
+# Non exposé volontairement : /v1/reservations (appel interne Commandes -> Stock), /health (réseau interne).
+
+http:
+  routers:
+    login:
+      # Seule route publique. Limite très basse contre les essais de mots de passe en série.
+      rule: "Path(`/v1/auth/login`)"
+      priority: 100
+      entryPoints: [web]
+      middlewares: [login-rate-limit]
+      service: auth
+
+    auth:
+      rule: "PathPrefix(`/v1/auth`) || PathPrefix(`/v1/admin`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt]
+      service: auth
+
+    orders:
+      rule: "PathPrefix(`/v1/orders`) || PathPrefix(`/v1/dashboard`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt]
+      service: orders
+
+    inventory:
+      rule: "PathPrefix(`/v1/warehouses`) || PathPrefix(`/v1/inventory`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt]
+      service: inventory
+
+    payments:
+      rule: "PathPrefix(`/v1/payments`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt]
+      service: payments
+
+    catalog:
+      rule: "Path(`/v1/graphql`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt]
+      service: catalog
+
+    assistant:
+      # Bonus : conseiller parfums (RAG). Limite d'appels plus basse : chaque question appelle un LLM payant.
+      rule: "PathPrefix(`/v1/assistant`)"
+      entryPoints: [web]
+      middlewares: [assistant-rate-limit, jwt]
+      service: assistant
+
+    dashboard-live:
+      # Volet 4 : chiffres et alertes calculés en continu par Spark depuis Kafka (service dashboard).
+      # Priorité explicite : sinon la règle de Commandes (/v1/dashboard, plus longue) passerait avant.
+      rule: "PathPrefix(`/v1/dashboard/live`)"
+      priority: 100
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt]
+      service: dashboard
+
+    observability:
+      # Lecture de Prometheus par le front (onglet Observabilité), derrière le JWT : Prometheus n'a pas d'auth.
+      rule: "PathPrefix(`/v1/observability/prometheus`)"
+      entryPoints: [web]
+      middlewares: [rate-limit, jwt, strip-observability]
+      service: prometheus
+
+    frontend:
+      # Tout ce qui n'est pas une API : le front (pages publiques, la connexion se fait dessus).
+      # Priorité la plus basse : les routes /v1 ci-dessus passent toujours avant.
+      rule: "PathPrefix(`/`)"
+      priority: 1
+      entryPoints: [web]
+      middlewares: [rate-limit]
+      service: frontend
+
+  middlewares:
+    jwt:
+      # Traefik transmet l'en-tête Authorization à Auth : 200 = on laisse passer, 401 = refus renvoyé au client.
+      forwardAuth:
+        address: "http://auth:8000/v1/auth/verify"
+
+    rate-limit:
+      # Par adresse IP : 20 requêtes/s en moyenne, pointes jusqu'à 40. Au-delà : 429 Too Many Requests.
+      rateLimit:
+        average: 20
+        period: 1s
+        burst: 40
+
+    strip-observability:
+      # /v1/observability/prometheus/api/v1/query -> /api/v1/query (chemin attendu par Prometheus)
+      stripPrefix:
+        prefixes: ["/v1/observability/prometheus"]
+
+    assistant-rate-limit:
+      # Par adresse IP : 20 questions par minute au plus (coût et quota du fournisseur du LLM).
+      rateLimit:
+        average: 20
+        period: 1m
+        burst: 5
+
+    login-rate-limit:
+      # Par adresse IP : 5 tentatives de connexion par minute.
+      rateLimit:
+        average: 5
+        period: 1m
+        burst: 5
+
+  services:
+    auth:
+      loadBalancer:
+        servers: [{ url: "http://auth:8000" }]
+    orders:
+      loadBalancer:
+        servers: [{ url: "http://orders:8000" }]
+    inventory:
+      loadBalancer:
+        servers: [{ url: "http://inventory:8000" }]
+    payments:
+      loadBalancer:
+        servers: [{ url: "http://payments:8000" }]
+    catalog:
+      loadBalancer:
+        servers: [{ url: "http://catalog:8000" }]
+    dashboard:
+      loadBalancer:
+        servers: [{ url: "http://dashboard:8000" }]
+    assistant:
+      loadBalancer:
+        servers: [{ url: "http://assistant:8000" }]
+    prometheus:
+      loadBalancer:
+        servers: [{ url: "http://prometheus:9090" }]
+    frontend:
+      loadBalancer:
+        servers: [{ url: "http://frontend:80" }]

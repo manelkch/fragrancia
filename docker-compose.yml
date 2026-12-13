@@ -1,6 +1,14 @@
 # Socle d'infrastructure Fragrancia. Les microservices seront ajoutés au fil du projet.
 name: fragrancia
 
+# Connexion PostgreSQL commune aux services du volet 3 (valeurs lues dans .env, jamais écrites ici).
+# Chaque service se connecte avec SON rôle (orders_svc, payments_svc…), limité à son schéma (volet 1) :
+# le superutilisateur n'est jamais transmis aux services.
+x-postgres-env: &postgres-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+  POSTGRES_HOST: postgres
+  POSTGRES_DB: ${POSTGRES_DB}
+
 services:
   postgres:
     image: postgres:16
@@ -12,6 +20,36 @@ services:
       - type: bind
         source: ./db/postgreSQL/init.sql
         target: /docker-entrypoint-initdb.d/01-init.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./db/postgreSQL/volet3.sql
+        target: /docker-entrypoint-initdb.d/02-volet3.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./db/postgreSQL/volet2-lake-role.sh
+        target: /docker-entrypoint-initdb.d/03-lake-role.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./db/postgreSQL/volet1-service-roles.sh
+        target: /docker-entrypoint-initdb.d/04-service-roles.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./db/postgreSQL/volet4.sql
+        target: /docker-entrypoint-initdb.d/05-volet4.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./db/postgreSQL/volet4-roles.sh
+        target: /docker-entrypoint-initdb.d/06-volet4-roles.sh
         read_only: true
         bind:
           create_host_path: false
@@ -51,9 +89,15 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_NUM_PARTITIONS: 3
+      # Messages conservés dans un volume : sans lui, recréer le conteneur (docker compose down) efface tous les
+      # messages et le lake refuse de reprendre (son point de reprise pointe vers des messages disparus).
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk   # identifiant fixe : le volume reste valide d'un démarrage à l'autre
+    volumes:
+      - kafka-data:/var/lib/kafka/data
 
   minio:
-    image: minio/minio
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
     container_name: fragrancia-minio
     command: server /data --console-address ":9001"
     env_file: .env
@@ -61,7 +105,387 @@ services:
     volumes:
       - minio-data:/data
 
+  # ---------------- Volet 1 : sauvegardes et tests de restauration ----------------
+  # À la demande (profil backup). Fichiers dans ./backups (exclu de Git : données personnelles).
+  #   docker compose --profile backup run --rm pg-backup backup | verify
+  #   docker compose --profile backup run --rm mongo-backup backup | verify
+  pg-backup:
+    image: postgres:16
+    container_name: fragrancia-pg-backup
+    profiles: ["backup"]
+    entrypoint: ["sh", "/scripts/postgres_backup.sh"]
+    command: ["backup"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      BACKUP_DIR: /backups
+    volumes:
+      - ./db/backup:/scripts:ro
+      - ./backups:/backups
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  mongo-backup:
+    image: mongo:7
+    container_name: fragrancia-mongo-backup
+    profiles: ["backup"]
+    entrypoint: ["sh", "/scripts/mongo_backup.sh"]
+    command: ["backup"]
+    environment:
+      MONGO_HOST: mongo
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      BACKUP_DIR: /backups
+    volumes:
+      - ./db/backup:/scripts:ro
+      - ./backups:/backups
+    depends_on: [mongo]
+
+  # ---------------- Volet 2 : data lake (MinIO + Delta + Spark) ----------------
+  # Crée les 4 zones du lake (un bucket par zone). Le raw est versionné : un fichier écrasé reste récupérable.
+  minio-init:
+    image: python:3.12-slim
+    container_name: fragrancia-minio-init
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    depends_on: [minio]
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - |
+        pip install -q boto3 && python - <<'PY'
+        import os, time
+        import boto3
+        from botocore.config import Config
+        s3 = boto3.client("s3", endpoint_url="http://minio:9000", region_name="us-east-1",
+                          aws_access_key_id=os.environ["MINIO_ROOT_USER"],
+                          aws_secret_access_key=os.environ["MINIO_ROOT_PASSWORD"],
+                          config=Config(retries={"max_attempts": 1}, connect_timeout=3))
+        for _ in range(30):
+            try:
+                existing = {b["Name"] for b in s3.list_buckets()["Buckets"]}
+                break
+            except Exception:
+                time.sleep(2)
+        else:
+            raise SystemExit("MinIO injoignable (identifiants du .env corrects ?)")
+        for name in ("raw", "staging", "curated", "consumption"):
+            if name not in existing:
+                s3.create_bucket(Bucket=name)
+        s3.put_bucket_versioning(Bucket="raw", VersioningConfiguration={"Status": "Enabled"})
+        print("buckets prêts : raw, staging, curated, consumption")
+        PY
+
+  # Compte MinIO en lecture seule pour les consommateurs du lake : curated et consumption seulement, jamais raw
+  # (données personnelles). Utilise le client mc de l'image MinIO, puis vérifie les droits et s'arrête.
+  minio-access:
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    container_name: fragrancia-minio-access
+    entrypoint: ["sh", "/scripts/minio-access.sh"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_LAKE_READER_USER: ${MINIO_LAKE_READER_USER:?MINIO_LAKE_READER_USER manquant dans .env}
+      MINIO_LAKE_READER_PASSWORD: ${MINIO_LAKE_READER_PASSWORD:?MINIO_LAKE_READER_PASSWORD manquant dans .env}
+    volumes:
+      - ./lake/minio:/scripts:ro
+    depends_on:
+      minio-init: { condition: service_completed_successfully }
+    restart: "no"
+
+  # Pipeline batch raw -> staging -> curated -> consumption. Profil "lake" : lancé à la demande, une fois les
+  # données chargées :  docker compose --profile lake run --rm lake-batch
+  lake-batch:
+    build: { context: ./lake }
+    container_name: fragrancia-lake-batch
+    profiles: ["lake"]
+    environment:
+      LAKE_ROOT: s3a
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      LAKE_DB_USER: lake_reader
+      LAKE_DB_PASSWORD: ${LAKE_DB_PASSWORD:?LAKE_DB_PASSWORD manquant dans .env}
+      MONGO_HOST: mongo
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      PII_SALT: ${PII_SALT:?PII_SALT manquant dans .env}
+      RAW_FILES_DIR: /data/raw
+      DOCS_OUT_DIR: /out/docs/lake
+    volumes:
+      - ./data/raw:/data/raw:ro
+      - ./docs:/out/docs
+    depends_on:
+      postgres: { condition: service_healthy }
+      mongo: { condition: service_started }
+      minio-init: { condition: service_completed_successfully }
+
+  # Streaming Kafka -> raw -> staging, puis indicateurs live (taux de remplissage, alertes). Tourne en continu.
+  # Démarrage :  docker compose --profile lake up -d lake-stream   (après un premier lancement du batch)
+  # Pas d'accès aux bases : il ne lit que Kafka et MinIO (moindre privilège).
+  lake-stream:
+    build: { context: ./lake }
+    container_name: fragrancia-lake-stream
+    profiles: ["lake"]
+    command: ["python", "-m", "fragrancia_lake.jobs.stream_run"]
+    environment:
+      # Réglages pour de petits lots fréquents (latence) : peu de partitions, un peu plus de mémoire.
+      SPARK_SHUFFLE_PARTITIONS: "2"
+      SPARK_DRIVER_MEMORY: 2g
+      LAKE_ROOT: s3a
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      KAFKA_BOOTSTRAP: kafka:9092
+      DOCS_OUT_DIR: /out/docs/lake
+    depends_on:
+      kafka: { condition: service_started }
+      minio-init: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  # Simulateur de producteur (stock et livraisons), à la demande :
+  #   docker compose --profile lake run --rm lake-simulator --scenario normal --count 200
+  lake-simulator:
+    build: { context: ./lake }
+    container_name: fragrancia-lake-simulator
+    profiles: ["lake"]
+    entrypoint: ["python", "-m", "fragrancia_lake.jobs.simulate"]
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on:
+      kafka: { condition: service_started }
+
+  # ---------------- Volet 3 : microservices et gateway ----------------
+  # Seule la gateway est publiée (8080). Les services ne sont joignables que dans le réseau Docker.
+  # Chaque service ne reçoit que les variables dont il a besoin (moindre privilège, pas d'env_file commun).
+
+  auth:
+    build: { context: ./services, dockerfile: auth/Dockerfile }
+    container_name: fragrancia-auth
+    environment:
+      <<: *postgres-env
+      POSTGRES_USER: auth_svc
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD manquant dans .env}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  catalog:
+    build: { context: ./services, dockerfile: catalog/Dockerfile }
+    container_name: fragrancia-catalog
+    environment:
+      MONGO_HOST: mongo
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+      INVENTORY_URL: http://inventory:8000
+      ORDERS_URL: http://orders:8000
+      AUTH_URL: http://auth:8000
+      SERVICE_ACCOUNT_EMAIL: svc-catalog@fragrancia.test
+      SERVICE_ACCOUNT_PASSWORD: ${SVC_CATALOG_PASSWORD:-${DEMO_PASSWORD}}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    depends_on: [mongo]
+    restart: unless-stopped
+
+  inventory:
+    build: { context: ./services, dockerfile: inventory/Dockerfile }
+    container_name: fragrancia-inventory
+    environment:
+      <<: *postgres-env
+      POSTGRES_USER: inventory_svc
+      POSTGRES_PASSWORD: ${INVENTORY_DB_PASSWORD:?INVENTORY_DB_PASSWORD manquant dans .env}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  payments:
+    build: { context: ./services, dockerfile: payments/Dockerfile }
+    container_name: fragrancia-payments
+    environment:
+      <<: *postgres-env
+      POSTGRES_USER: payments_svc
+      POSTGRES_PASSWORD: ${PAYMENTS_DB_PASSWORD:?PAYMENTS_DB_PASSWORD manquant dans .env}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  orders:
+    build: { context: ./services, dockerfile: orders/Dockerfile }
+    container_name: fragrancia-orders
+    environment:
+      <<: *postgres-env
+      POSTGRES_USER: orders_svc
+      POSTGRES_PASSWORD: ${ORDERS_DB_PASSWORD:?ORDERS_DB_PASSWORD manquant dans .env}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+      AUTH_URL: http://auth:8000
+      CATALOG_URL: http://catalog:8000
+      INVENTORY_URL: http://inventory:8000
+      PAYMENTS_URL: http://payments:8000
+      SERVICE_ACCOUNT_PASSWORD: ${SERVICE_ACCOUNT_PASSWORD:-${DEMO_PASSWORD}}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  dashboard:
+    build: { context: ./services, dockerfile: dashboard/Dockerfile }
+    container_name: fragrancia-dashboard
+    environment:
+      <<: *postgres-env
+      POSTGRES_USER: dashboard_reader
+      POSTGRES_PASSWORD: ${DASHBOARD_DB_PASSWORD:?DASHBOARD_DB_PASSWORD manquant dans .env}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  # ---------------- Bonus : conseiller parfums (RAG, Google Gemini, offre gratuite) ----------------
+  # Lit les fiches par l'API GraphQL du Catalogue (avec le jeton de la personne qui indexe : aucun compte technique),
+  # garde l'index (vecteurs + fiches) dans un volume. Aucune base de données.
+  assistant:
+    build: { context: ./services, dockerfile: assistant/Dockerfile }
+    container_name: fragrancia-assistant
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      CATALOG_URL: http://catalog:8000
+      ASSISTANT_INDEX_DIR: /index
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    volumes:
+      - assistant-index:/index
+    restart: unless-stopped
+
+  frontend:
+    # Application React compilée, servie par nginx ; joignable par la gateway : http://localhost:8080
+    build: ./frontend
+    container_name: fragrancia-frontend
+    restart: unless-stopped
+
+  gateway:
+    image: traefik:v3.3
+    container_name: fragrancia-gateway
+    command: ["--configFile=/etc/traefik/traefik.yml"]
+    ports:
+      - "8080:80"     # point d'entrée unique des API
+      - "8081:8080"   # tableau de bord Traefik (local)
+    volumes:
+      - ./gateway/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./gateway/dynamic.yml:/etc/traefik/dynamic.yml:ro
+    depends_on: [auth, catalog, inventory, payments, orders, dashboard, assistant, frontend]
+    restart: unless-stopped
+
+  # ---------------- Volet 4 : temps réel ----------------
+  # Services -> outbox (même transaction que la commande) -> outbox-relay -> Kafka -> realtime (Spark Structured
+  # Streaming) -> PostgreSQL schéma realtime -> dashboard (API) et Grafana. Voir realtime/README.md et ADR-009.
+
+  outbox-relay:
+    build: { context: ./realtime }
+    container_name: fragrancia-outbox-relay
+    command: ["python", "-m", "fragrancia_realtime.outbox_relay"]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: outbox_relay
+      POSTGRES_PASSWORD: ${OUTBOX_RELAY_DB_PASSWORD:?OUTBOX_RELAY_DB_PASSWORD manquant dans .env}
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_started }
+    restart: unless-stopped
+
+  realtime:
+    build: { context: ./realtime }
+    container_name: fragrancia-realtime
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: realtime_svc
+      POSTGRES_PASSWORD: ${REALTIME_DB_PASSWORD:?REALTIME_DB_PASSWORD manquant dans .env}
+      KAFKA_BOOTSTRAP: kafka:9092
+      SPARK_DRIVER_MEMORY: 1g
+      # Paniers : 30 min sans activité en production ; raccourci pour que la démo tienne dans la soutenance.
+      CART_SESSION_GAP: ${CART_SESSION_GAP:-2 minutes}
+    volumes:
+      - realtime-checkpoints:/checkpoints   # point de reprise des flux : survit à l'arrêt du conteneur
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_started }
+    restart: unless-stopped
+
+  # Trafic de démonstration, à la demande (voir realtime/README.md) :
+  #   docker compose run --rm realtime-simulator traffic --duration 600
+  #   docker compose run --rm realtime-simulator rush | fraud | spike | carts | dirty
+  realtime-simulator:
+    build: { context: ./realtime }
+    container_name: fragrancia-realtime-simulator
+    profiles: ["tools"]
+    entrypoint: ["python", "-m", "fragrancia_realtime.simulator"]
+    environment:
+      GATEWAY_URL: http://gateway:80
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on: [gateway, kafka]
+
+  # Vérification exactly-once après la démo de panne : docker compose run --rm realtime-check
+  realtime-check:
+    build: { context: ./realtime }
+    container_name: fragrancia-realtime-check
+    profiles: ["tools"]
+    entrypoint: ["python", "-m", "fragrancia_realtime.check"]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: realtime_svc
+      POSTGRES_PASSWORD: ${REALTIME_DB_PASSWORD:?REALTIME_DB_PASSWORD manquant dans .env}
+      KAFKA_BOOTSTRAP: kafka:9092
+    depends_on: [kafka]
+
+  # ---------------- Volet 3 : observabilité ----------------
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: fragrancia-prometheus
+    ports: ["9090:9090"]
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: fragrancia-grafana
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD manquant dans .env}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/fragrancia.json
+      # Volet 4 : source PostgreSQL (alertes, chiffres du jour) en lecture seule, rôle dashboard_reader
+      POSTGRES_DB: ${POSTGRES_DB}
+      DASHBOARD_DB_PASSWORD: ${DASHBOARD_DB_PASSWORD:?DASHBOARD_DB_PASSWORD manquant dans .env}
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: fragrancia-jaeger
+    ports: ["16686:16686"]
+    restart: unless-stopped
+
 volumes:
   pg-data:
   mongo-data:
   minio-data:
+  kafka-data:
+  realtime-checkpoints:
+  assistant-index:
