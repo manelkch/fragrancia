@@ -50,4 +50,12 @@
     { status: 1, product_id: 1 },
     { name: "idx_catalog_status_product" }
   ));
+  // Recherche par mots (GraphQL products(search:)) dans le nom ET la description, avec $text.
+  // Un seul index texte possible par collection. Poids : un mot trouvé dans le nom compte 3 fois plus.
+  // default_language "none" : les fiches mélangent français (phrases) et anglais (notes : bergamot, woody),
+  // donc pas de racinisation dans une seule langue ; recherche par mot exact, sans accents ni majuscules.
+  printjson(market.catalog.createIndex(
+    { name: "text", description: "text" },
+    { name: "idx_catalog_text", weights: { name: 3, description: 1 }, default_language: "none" }
+  ));
 }

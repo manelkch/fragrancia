@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from graphql import build_schema, find_breaking_changes, find_dangerous_changes
 
+from app import db
 from app.main import app
 from app.routers.graphql import schema
 
@@ -90,6 +91,36 @@ def test_products_filters_and_limit(gql):
     assert gql('{ products(search: ".*") { productId } }')["data"]["products"] == []  # pas une regex
     too_many = gql("{ products(limit: 500) { productId } }")
     assert too_many["errors"][0]["extensions"]["code"] == "BAD_USER_INPUT"
+
+
+def test_search_whole_words_in_name_and_description(gql):
+    # Un 4e produit qui ne parle de rose que dans sa description.
+    db.get_collection().insert_one({
+        "product_id": 4, "name": "Jardin du Soir", "category": "Eau de Parfum", "price_cents": 6500,
+        "status": "active", "description": "Notes de cœur : rose, jasmin.", "attributes": {},
+    })
+    found = gql('{ products(search: "ROSE") { productId } }')["data"]["products"]
+    # Index texte : trouvé aussi dans la description ; le mot dans le nom (poids 3) passe en premier.
+    assert found == [{"productId": 2}, {"productId": 4}]
+
+
+def test_search_falls_back_to_part_of_name(gql):
+    # Aucun mot entier "Abso" : recherche d'un morceau du nom (saisie en cours dans le front).
+    assert gql('{ products(search: "Abso") { productId } }')["data"]["products"] == [{"productId": 2}]
+    # Le mot "rose" existe : une page au-delà des résultats est vide, sans basculer sur le nom.
+    assert gql('{ products(search: "rose", offset: 10) { productId } }')["data"]["products"] == []
+
+
+def test_short_search_uses_part_of_name(gql):
+    # "di" est un vrai mot (italien) : avec l'index texte, seul "Acqua di Test" sortirait, jamais "Dior Test".
+    db.get_collection().insert_many([
+        {"product_id": 4, "name": "Acqua di Test", "category": "Eau de Parfum", "price_cents": 5000,
+         "status": "active", "attributes": {}},
+        {"product_id": 5, "name": "Dior Test", "category": "Eau de Parfum", "price_cents": 9000,
+         "status": "active", "attributes": {}},
+    ])
+    found = gql('{ products(search: "di") { productId } }')["data"]["products"]
+    assert found == [{"productId": 4}, {"productId": 5}]
 
 
 def test_categories(gql):

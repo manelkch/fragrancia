@@ -86,6 +86,35 @@ lue. Sans filtre de date (requête 4), il lit les 38 partitions : 2 241 blocs et
 | `auth.user_roles (role_id)` | Utilisateurs ayant un rôle |
 | MongoDB `catalog { category, status, product_id }` | Liste du catalogue filtrée par catégorie et statut, triée par `product_id` (règle ESR) |
 | MongoDB `catalog { status, product_id }` | Liste filtrée par statut seul |
+| MongoDB `catalog { name: "text", description: "text" }` | Recherche par mots dans le nom et la description (`products(search:)`), voir ci-dessous |
 
 Chaque clé primaire et chaque contrainte `UNIQUE` (email, nom d'entrepôt, `(order_id, product_id)`…) crée aussi son
 propre index. Pour les commandes, la clé primaire `(id, created_at)` sert à `GET /v1/orders/{id}`.
+
+## 5 — Catalogue MongoDB : l'effet de l'index texte
+
+Recherche du mot « rose » dans les 2 000 fiches, mesurée avec `explain("executionStats")` :
+
+| Requête | Plan | Fiches renvoyées | Fiches lues |
+|---|---|---|---|
+| Avant : `{ name: { $regex: "rose", $options: "i" } }` (nom seulement) | `COLLSCAN` | 36 | 2 000 |
+| Après : `{ $text: { $search: "rose" } }` (nom **et** description) | `TEXT_MATCH` | 90 | **90** |
+
+**Avant**, la regex n'a pas de début fixe : aucun index ne peut servir, MongoDB lit toute la collection, et ne
+cherche que dans le nom. **Après**, l'index texte `idx_catalog_text` découpe nom et description en mots : MongoDB ne
+lit que les fiches qui contiennent le mot, et en trouve plus (descriptions comprises).
+
+Choix : poids 3 pour le nom (les produits dont le nom contient le mot passent en premier) ; `default_language:
+"none"`, car les fiches mélangent français (phrases) et anglais (notes : bergamot, woody) : pas de racinisation, on
+cherche le mot exact (« roses » ne trouve pas « rose », compromis assumé). Si aucun mot entier ne correspond (saisie
+en cours, « Dio »), ou si la recherche fait moins de 3 lettres (« di » est un vrai mot : « Cedro di Taormina »), le
+Catalogue cherche un morceau du nom avec la regex : ce sont les seuls cas qui lisent encore toute la collection.
+
+**Refaire la mesure** (bash, dossier du projet) :
+
+```bash
+docker exec fragrancia-mongo sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --quiet market --eval "const e = db.catalog.find({\$text: {\$search: \"rose\"}}).explain(\"executionStats\"); print(e.queryPlanner.winningPlan.stage, e.executionStats.nReturned, e.executionStats.totalDocsExamined)"'
+```
+
+Sur une base créée avant cet index, le créer une fois (même instruction que `db/mongoDB/init.js`) :
+`db.catalog.createIndex({name: "text", description: "text"}, {name: "idx_catalog_text", weights: {name: 3, description: 1}, default_language: "none"})`.
