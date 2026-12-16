@@ -30,7 +30,8 @@ param(
 
 $ErrorActionPreference = 'Continue'   # docker écrit sa progression sur stderr : on teste $LASTEXITCODE
 Set-Location -LiteralPath $PSScriptRoot
-$Gateway = 'http://localhost:8080'
+# 127.0.0.1 et pas localhost : sous Windows, localhost passe d'abord par IPv6 (::1), parfois capté par wslrelay.
+$Gateway = 'http://127.0.0.1:8080'
 $Results = New-Object System.Collections.Generic.List[object]
 $started = Get-Date
 
@@ -68,10 +69,12 @@ function Invoke-Api {
   [pscustomobject]@{ Status = $status; Json = $json; Error = $err }
 }
 
+$script:LastLoginStatus = $null
 function Get-Token([string]$email) {
   # La gateway limite la connexion à 5 essais par minute : on espace les tentatives.
   for ($i = 1; $i -le 12; $i++) {
     $r = Invoke-Api -Method POST -Path '/v1/auth/login' -Body @{ email = $email; password = $env:DEMO_PASSWORD }
+    $script:LastLoginStatus = $r.Status
     if ($r.Status -eq 200 -and $r.Json.access_token) { return $r.Json.access_token }
     if ($r.Status -eq 401) { return $null }                       # mauvais mot de passe : inutile d'insister
     if ($r.Status -eq 429) { Info 'limite de connexions atteinte, pause de 60 s'; Start-Sleep 61; continue }
@@ -181,7 +184,11 @@ $catalogOk = Wait-Until { $r = Invoke-Api -Method POST -Path '/v1/graphql' -Body
 Check 'Gateway + Catalogue (lecture publique)' $catalogOk
 
 $admin = Get-Token 'admin@fragrancia.test'
-Check 'Connexion admin (DEMO_PASSWORD)' ([bool]$admin) $(if ($admin) { '' } else { "refusée : le mot de passe de démo de la base ne correspond pas au .env (relancer avec -Fresh, ou recharger auth_seed.sql)" })
+$why = if ($admin) { '' }
+       elseif ($script:LastLoginStatus -eq 401) { 'refusée : le mot de passe de démo de la base ne correspond pas au .env (recharger auth_seed.sql)' }
+       elseif ($script:LastLoginStatus -eq 0) { "rien ne répond sur $Gateway : gateway arrêtée, ou port 8080 pris par un autre programme (netstat -ano | findstr :8080)" }
+       else { "code $($script:LastLoginStatus) : voir docker compose logs auth gateway" }
+Check 'Connexion admin (DEMO_PASSWORD)' ([bool]$admin) $why
 if (-not $admin) { Stop-Script 'sans jeton admin, la suite des vérifications est impossible.' }
 
 # Routes du volet 4 / Studio : sous Windows, la gateway relit parfois mal sa configuration au 1er démarrage.
@@ -212,12 +219,17 @@ Check 'Connexion cliente (boutique)' ([bool]$client)
 
 # ================================================================= 6. Temps réel (volet 4)
 Step '6/9  Temps réel : relais outbox, job Spark, Kafka'
+if ((docker inspect -f '{{.State.Running}}' fragrancia-kafka 2>$null) -ne 'true') {
+  Info 'Kafka arrêté : redémarrage'
+  docker compose up -d kafka | Out-Null
+  Start-Sleep 20
+}
 foreach ($c in 'fragrancia-kafka', 'fragrancia-outbox-relay', 'fragrancia-realtime') {
   $running = (docker inspect -f '{{.State.Running}}' $c 2>$null) -eq 'true'
   Check "Conteneur $c" $running
 }
 $jobUp = Wait-Until {
-  $r = Invoke-Api -BaseUrl 'http://localhost:9090' -Path '/api/v1/query?query=up'
+  $r = Invoke-Api -BaseUrl 'http://127.0.0.1:9090' -Path '/api/v1/query?query=up'
   $r.Status -eq 200 -and @($r.Json.data.result | Where-Object { $_.metric.job -match 'realtime' -and $_.value[1] -eq '1' }).Count -gt 0
 } 180 'métriques du job temps réel dans Prometheus' 10
 Check 'Job Spark temps réel suivi par Prometheus' $jobUp
@@ -257,20 +269,21 @@ if ($idx.Status -eq 200 -and $idx.Json.ready) {
   Info "construction de l'index (embeddings calculés en local, 1 à 5 min)"
   $idx = Invoke-Api -Method POST -Path '/v1/assistant/index' -Token $admin -TimeoutSec 900
 }
-Check 'Index du Studio campagnes' ($idx.Status -eq 200 -and $idx.Json.ready) "($($idx.Json.products) fiches)"
+$idxOk = ($idx.Status -eq 200 -and $idx.Json.ready)
+Check 'Index du Studio campagnes' $idxOk $(if ($idxOk) { "($($idx.Json.products) fiches)" } else { "(code $($idx.Status)) voir : docker logs fragrancia-assistant --tail 100" })
 
 # ================================================================= 9. Observabilité et état des conteneurs
 Step '9/9  Observabilité et état des conteneurs'
 foreach ($u in @(
-    @{ n = 'Front (application)'; b = 'http://localhost:8080'; p = '/' },
-    @{ n = 'Grafana';             b = 'http://localhost:3000'; p = '/api/health' },
-    @{ n = 'Prometheus';          b = 'http://localhost:9090'; p = '/-/ready' },
-    @{ n = 'Jaeger';              b = 'http://localhost:16686'; p = '/' },
-    @{ n = 'Traefik';             b = 'http://localhost:8081'; p = '/api/overview' })) {
+    @{ n = 'Front (application)'; b = 'http://127.0.0.1:8080'; p = '/' },
+    @{ n = 'Grafana';             b = 'http://127.0.0.1:3000'; p = '/api/health' },
+    @{ n = 'Prometheus';          b = 'http://127.0.0.1:9090'; p = '/-/ready' },
+    @{ n = 'Jaeger';              b = 'http://127.0.0.1:16686'; p = '/' },
+    @{ n = 'Traefik';             b = 'http://127.0.0.1:8081'; p = '/api/overview' })) {
   $r = Invoke-Api -BaseUrl $u.b -Path $u.p
   Check $u.n ($r.Status -eq 200) "(code $($r.Status))"
 }
-$down = Invoke-Api -BaseUrl 'http://localhost:9090' -Path '/api/v1/query?query=up==0'
+$down = Invoke-Api -BaseUrl 'http://127.0.0.1:9090' -Path '/api/v1/query?query=up==0'
 $downJobs = @($down.Json.data.result | ForEach-Object { $_.metric.job }) | Sort-Object -Unique
 Check 'Cibles Prometheus toutes joignables' ($downJobs.Count -eq 0) $(if ($downJobs.Count) { '(injoignables : ' + ($downJobs -join ', ') + ')' } else { '' }) -Warn
 
@@ -291,7 +304,7 @@ if ($Traffic) {
   Info "trafic lancé dans une autre fenêtre pour $TrafficMinutes min"
 }
 if ($Open) {
-  'http://localhost:8080', 'http://localhost:3000', 'http://localhost:9090/alerts', 'http://localhost:16686' |
+  'http://127.0.0.1:8080', 'http://127.0.0.1:3000', 'http://127.0.0.1:9090/alerts', 'http://127.0.0.1:16686' |
     ForEach-Object { Start-Process $_ }
 }
 
@@ -308,12 +321,12 @@ if ($failed.Count -eq 0) { Write-Host ' Prêt pour la démo.' -ForegroundColor G
 Write-Host @'
 
  Adresses
-   Application (front + API) : http://localhost:8080
-   Grafana                   : http://localhost:3000   (tableaux « Microservices » et « Temps réel »)
-   Prometheus (alertes)      : http://localhost:9090/alerts
-   Jaeger (traces)           : http://localhost:16686
-   Traefik                   : http://localhost:8081
-   MinIO (lake)              : http://localhost:9001
+   Application (front + API) : http://127.0.0.1:8080
+   Grafana                   : http://127.0.0.1:3000   (tableaux « Microservices » et « Temps réel »)
+   Prometheus (alertes)      : http://127.0.0.1:9090/alerts
+   Jaeger (traces)           : http://127.0.0.1:16686
+   Traefik                   : http://127.0.0.1:8081
+   MinIO (lake)              : http://127.0.0.1:9001
  Comptes (mot de passe = DEMO_PASSWORD du .env)
    admin@ / analyst@ / logistics@ / catalog@fragrancia.test, clientes : lucie.marie@example.com
 

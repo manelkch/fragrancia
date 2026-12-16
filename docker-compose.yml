@@ -75,6 +75,8 @@ services:
   kafka:
     image: apache/kafka:3.8.0
     container_name: fragrancia-kafka
+    hostname: kafka
+    restart: unless-stopped
     ports: ["9094:9094"]
     environment:
       KAFKA_NODE_ID: 1
@@ -364,6 +366,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       CATALOG_URL: http://catalog:8000
       ASSISTANT_INDEX_DIR: /index
+      HF_HOME: /index/hf
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     volumes:
       - assistant-index:/index
