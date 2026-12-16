@@ -1,7 +1,7 @@
 # fragrancia
 
-[![Tests volet 3](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml/badge.svg?branch=volet3)](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml)
-[![Tests volets 1, 2 et 4](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml/badge.svg?branch=volet3)](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml)
+[![Tests volet 3](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml)
+[![Tests volets 1, 2 et 4](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml)
 
 ## Volet 3 : microservices et API
 
