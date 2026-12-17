@@ -46,3 +46,7 @@ fonctionne sans catalogue séparé avec Spark et MinIO, et que le retour arrièr
   - le sel de pseudonymisation (`PII_SALT`) est un secret : s'il fuit, les emails peuvent être retrouvés par essai ;
   - les petits fichiers Delta s'accumulent (compaction `OPTIMIZE` à prévoir si les volumes grossissent).
 - **Plan B :** Iceberg avec un catalogue REST si un autre moteur que Spark doit lire les tables ; pour de petits volumes, DuckDB lit très bien du Parquet.
+
+## Mise à jour (décembre 2026) : SILO à la place de MinIO
+
+Le stockage objet tourne désormais sur **SILO** (image `pgsty/silo`), qui reprend MinIO : même API S3, même console (http://localhost:9001) et même client `mc`. La décision ci-dessus reste valable telle quelle : Delta Lake et Spark parlent S3, ils ne voient pas la différence, et aucune ligne de code n'a changé. Les noms techniques hérités (service `minio`, variables `MINIO_*`, politique `lake-reader`) sont conservés pour ne pas casser les fichiers `.env` existants.

@@ -14,7 +14,7 @@ bash data/generator/load.sh
 ```
 
 1. Copier le modèle `.env.example` en `.env`, puis remplir les valeurs.
-2. Démarrer tout : bases, Kafka, MinIO, les 6 services, la gateway et le temps réel (volet 4).
+2. Démarrer tout : bases, Kafka, SILO, les 6 services, la gateway et le temps réel (volet 4).
 3. La première fois seulement : charger les données générées (script du volet 1).
 
 - **Gateway (point d'entrée unique) : http://localhost:8080** — l'application (front) et les API `/v1` — tableau de bord Traefik : http://localhost:8081
@@ -95,9 +95,11 @@ Contraintes, index, commandes partitionnées par mois, un rôle PostgreSQL par s
 Tout est décrit, avec les commandes de démo, dans [`docs/volet1/README.md`](docs/volet1/README.md).
 Nécessite `ORDERS_DB_PASSWORD`, `PAYMENTS_DB_PASSWORD`, `INVENTORY_DB_PASSWORD` et `AUTH_DB_PASSWORD` dans `.env`.
 
-## Volet 2 : data lake (MinIO + Delta + Spark)
+## Volet 2 : data lake (SILO + Delta + Spark)
 
-Zones `raw → staging → curated → consumption` sur MinIO. Mode d'emploi : [`lake/README.md`](lake/README.md) ·
+> **SILO** (image `pgsty/silo`) a remplacé l'image MinIO : même API S3, même console et même client `mc`, donc aucun changement de code. Les noms techniques hérités de MinIO sont gardés (service `minio`, variables `MINIO_*`, dossier `lake/minio/`) pour ne pas casser les `.env` existants.
+
+Zones `raw → staging → curated → consumption` sur SILO. Mode d'emploi : [`lake/README.md`](lake/README.md) ·
 architecture : [`docs/lake/architecture.md`](docs/lake/architecture.md) · choix : [ADR-006](docs/adr/ADR-006-lakehouse-minio-delta-spark.md).
 Nécessite `LAKE_DB_PASSWORD` et `PII_SALT` dans `.env`. Lancer le pipeline :
 `docker compose --profile lake run --rm lake-batch`. Streaming Kafka → lake : `docker compose --profile lake up -d lake-stream`

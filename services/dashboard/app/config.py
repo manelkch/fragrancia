@@ -20,9 +20,9 @@ STOCKOUT_HORIZON_MINUTES = float(os.getenv("ALERT_STOCKOUT_HORIZON_MINUTES", "10
 CACHE_SECONDS = float(os.getenv("DASHBOARD_CACHE_SECONDS", "2"))   # levier « cache sur l'API » (énoncé)
 
 # Onglet Logistique : taux de remplissage calculé par le Data Lake (table Delta du job lake-stream, volets 2 et 4).
-# Compte MinIO LECTEUR (curated et consumption seulement, jamais raw : lake/minio/minio-access.sh).
+# Compte SILO LECTEUR (curated et consumption seulement, jamais raw : lake/minio/minio-access.sh).
 LAKE_FILL_RATE_URI = os.getenv("LAKE_FILL_RATE_URI", "s3://consumption/warehouse_fill_rate_live")
 MINIO_ENDPOINT = os.getenv("MINIO_ENDPOINT", "http://localhost:9000")
 MINIO_LAKE_READER_USER = os.getenv("MINIO_LAKE_READER_USER", "")
 MINIO_LAKE_READER_PASSWORD = os.getenv("MINIO_LAKE_READER_PASSWORD", "")
-LAKE_TIMEOUT = os.getenv("LAKE_TIMEOUT", "3s")   # MinIO arrêté : réponse 503 rapide, pas d'attente sans fin
+LAKE_TIMEOUT = os.getenv("LAKE_TIMEOUT", "3s")   # SILO arrêté : réponse 503 rapide, pas d'attente sans fin

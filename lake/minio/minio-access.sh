@@ -8,7 +8,7 @@
 # Le compte lecteur est celui à donner aux consommateurs du lake (API du tableau de bord, analystes) :
 # ils n'ont jamais accès aux données personnelles encore présentes dans raw (ADR-006).
 # Lancé automatiquement par « docker compose up » (service minio-access), après la création des buckets.
-# Utilise le client mc présent dans l'image MinIO ; relançable sans risque.
+# Utilise le client mc présent dans l'image SILO ; relançable sans risque.
 set -eu
 : "${MINIO_LAKE_READER_USER:?MINIO_LAKE_READER_USER manquant dans .env}"
 : "${MINIO_LAKE_READER_PASSWORD:?MINIO_LAKE_READER_PASSWORD manquant dans .env}"

@@ -1,6 +1,6 @@
 """GET /v1/dashboard/warehouses : taux de remplissage lus dans une VRAIE table Delta (écrite ici en local).
 
-En production la table est sur MinIO (s3://consumption/...) ; seul l'emplacement change.
+En production la table est sur SILO (s3://consumption/...) ; seul l'emplacement change.
 """
 from datetime import datetime, timedelta, timezone
 

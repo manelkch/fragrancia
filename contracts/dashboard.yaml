@@ -55,7 +55,7 @@ paths:
       description: >
         Lit la table Delta consumption.warehouse_fill_rate_live, recalculée en continu par le job lake-stream
         (volets 2 et 4) : snapshot de stock + mouvements arrivés par Kafka. Alerte au-dessus de 90 %.
-        Lecture avec le compte MinIO lecteur (zones curated et consumption seulement).
+        Lecture avec le compte SILO lecteur (zones curated et consumption seulement).
         Rôles autorisés (mêmes que GET /v1/warehouses) - admin, analyst, logistics.
       responses:
         "200":
@@ -76,7 +76,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "503":
           description: >
-            Lake indisponible (MinIO injoignable) ou table pas encore calculée (lancer lake-batch puis lake-stream).
+            Lake indisponible (SILO injoignable) ou table pas encore calculée (lancer lake-batch puis lake-stream).
             Le front se rabat alors sur GET /v1/warehouses (service Stock).
           content:
             application/json:

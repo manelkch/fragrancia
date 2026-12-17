@@ -1,6 +1,6 @@
 # Lake Fragrancia (volet 2)
 
-Pipeline batch **raw → staging → curated → consumption** sur MinIO, en Delta Lake, transformé par Spark.
+Pipeline batch **raw → staging → curated → consumption** sur SILO, en Delta Lake, transformé par Spark.
 Architecture, règles de passage et indicateurs : [`docs/lake/architecture.md`](../docs/lake/architecture.md) ·
 choix : [`ADR-006`](../docs/adr/ADR-006-lakehouse-minio-delta-spark.md).
 
@@ -20,7 +20,7 @@ Base PostgreSQL déjà créée avant ce volet ? Créer le compte de lecture sans
 Pour lire le lake depuis une autre application (API, outil de BI), utiliser le compte en lecture seule
 `MINIO_LAKE_READER_USER` : il voit `curated` et `consumption`, jamais `raw` (données personnelles).
 
-Le pipeline écrit `docs/lake/data_catalog.md` et `docs/lake/quality_report.md`. Console MinIO : http://localhost:9001.
+Le pipeline écrit `docs/lake/data_catalog.md` et `docs/lake/quality_report.md`. Console SILO : http://localhost:9001.
 
 ## Streaming Kafka → lake
 
@@ -52,7 +52,7 @@ Scénario `dirty` : doublons, messages illisibles et valeurs interdites (rejets 
 
 ### Repartir de zéro (points de reprise)
 
-Chaque étape du flux garde son point de reprise dans `raw/_checkpoints/` (MinIO) :
+Chaque étape du flux garde son point de reprise dans `raw/_checkpoints/` (SILO) :
 
 | Point de reprise | À supprimer quand… |
 |---|---|
@@ -89,7 +89,7 @@ docker compose --profile lake run --rm lake-batch python -m fragrancia_lake.jobs
 cd lake && pip install -r requirements-dev.txt && python -m pytest -q tests
 ```
 Les tests rejouent tout le pipeline batch sur le seed du projet (via SQLite) et le streaming raw → staging (checkpoint,
-doublons, rejets) en Parquet local. Ils ne couvrent ni Delta, ni MinIO, ni le vrai Kafka : ces parties se vérifient
+doublons, rejets) en Parquet local. Ils ne couvrent ni Delta, ni SILO, ni le vrai Kafka : ces parties se vérifient
 en lançant le pipeline dans Docker.
 
 ## Contenu

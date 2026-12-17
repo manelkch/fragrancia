@@ -111,7 +111,7 @@ def process_events(spark: SparkSession, raw_batch: DataFrame, spec: EventSpec, s
 
 class ReportBuffer:
     """Regroupe les rapports qualité du streaming : une écriture Delta par minute au lieu de deux par lot.
-    Chaque écriture Delta sur MinIO coûte une à deux secondes : c'est autant de latence en moins.
+    Chaque écriture Delta sur SILO coûte une à deux secondes : c'est autant de latence en moins.
     En cas d'arrêt brutal, seuls les rapports de la dernière minute sont perdus (les données, elles, sont écrites)."""
 
     def __init__(self, every_seconds: float):

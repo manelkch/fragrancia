@@ -40,7 +40,7 @@ def _duration(q) -> str:
 
 
 def new_staging_batches(q_stg, last_seen: int) -> tuple[bool, int]:
-    """Le flux raw -> staging a-t-il traité des messages depuis le dernier passage ? (sans rien lire dans MinIO)"""
+    """Le flux raw -> staging a-t-il traité des messages depuis le dernier passage ? (sans rien lire dans SILO)"""
     # Seuls les lots AVEC des lignes font avancer le repère : un compte rendu « à vide » (émis par Spark quand rien
     # n'arrive) porte déjà le numéro du PROCHAIN lot ; s'en servir ferait ignorer ce lot quand il arrive.
     progress = [p for p in (q_stg.recentProgress if q_stg is not None else [])

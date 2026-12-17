@@ -326,7 +326,7 @@ Write-Host @'
    Prometheus (alertes)      : http://127.0.0.1:9090/alerts
    Jaeger (traces)           : http://127.0.0.1:16686
    Traefik                   : http://127.0.0.1:8081
-   MinIO (lake)              : http://127.0.0.1:9001
+   SILO (lake)              : http://127.0.0.1:9001
  Comptes (mot de passe = DEMO_PASSWORD du .env)
    admin@ / analyst@ / logistics@ / catalog@fragrancia.test, clientes : lucie.marie@example.com
 

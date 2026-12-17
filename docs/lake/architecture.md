@@ -8,7 +8,7 @@ flowchart LR
     CSV[Fichiers CSV<br/>Olist · eBay · Parfumo]
     KF[[Kafka<br/>stock · livraisons]]
   end
-  subgraph "MinIO — Lakehouse"
+  subgraph "SILO — Lakehouse"
     RAW["raw<br/>Parquet brut, par jour d'ingestion"]
     STG["staging<br/>Delta · typé · contrôlé · PII protégées"]
     CUR["curated<br/>Delta · modèle métier"]
@@ -41,7 +41,7 @@ Les tables de gouvernance sont dans `consumption/governance/` : `catalog` (d'où
 de mise à jour, version Delta, lignage `upstream`) et `quality_runs` (un rapport par jeu et par exécution).
 `render_docs.py` en tire `data_catalog.md` et `quality_report.md` dans ce dossier.
 
-## Qui accède à quoi dans MinIO
+## Qui accède à quoi dans SILO
 
 | Compte | Lecture | Écriture | Usage |
 |---|---|---|---|
@@ -86,8 +86,8 @@ Cible indicative de l'énoncé pour la logistique : **p95 < 5 s** entre l'évén
 - un lot toutes les 2 s (`STREAM_TRIGGER`), événements horodatés à la milliseconde ;
 - **indicateurs calculés en incrémental** : la photo du stock et les totaux par entrepôt restent en mémoire ; à chaque
   mise à jour, seuls les nouveaux mouvements sont lus. Aucun calcul tant que rien n'arrive : le service le sait par la
-  progression du flux, sans lire MinIO. La photo n'est relue que si le batch en a pris une nouvelle (vérifié chaque minute) ;
-- **rapports qualité regroupés** (une écriture par minute au lieu de deux par lot) : chaque écriture Delta sur MinIO
+  progression du flux, sans lire SILO. La photo n'est relue que si le batch en a pris une nouvelle (vérifié chaque minute) ;
+- **rapports qualité regroupés** (une écriture par minute au lieu de deux par lot) : chaque écriture Delta sur SILO
   coûte une à deux secondes ;
 - Spark réglé pour de petits lots (2 partitions, 2 Go).
 
@@ -96,7 +96,7 @@ Cible indicative de l'énoncé pour la logistique : **p95 < 5 s** entre l'évén
 `stream_check` affiche la médiane, le p95 et le maximum sur 10 minutes. Les logs de `lake-stream` affichent, chaque
 minute, la durée de chaque étape, le **lag Kafka** (messages publiés pas encore lus) et la latence.
 
-**Limite :** une écriture Delta sur MinIO garde un coût incompressible de l'ordre de la seconde, et le flux passe par
+**Limite :** une écriture Delta sur SILO garde un coût incompressible de l'ordre de la seconde, et le flux passe par
 deux étapes (Kafka → raw → staging). Le lake est le chemin **durable** (historique, qualité, retour arrière) ; le
 chemin **chaud**, sous la seconde, est le traitement en mémoire du volet 4 (Spark Structured Streaming sur Kafka,
 fenêtres et watermark). La valeur mesurée et l'écart à la cible sont reportés dans l'ADR-007.

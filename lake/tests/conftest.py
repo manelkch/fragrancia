@@ -2,7 +2,7 @@ import os
 import sys
 from pathlib import Path
 
-# Tests locaux : Parquet à la place de Delta (pas de jars Maven en local), dossier temporaire à la place de MinIO.
+# Tests locaux : Parquet à la place de Delta (pas de jars Maven en local), dossier temporaire à la place de SILO.
 os.environ["LAKE_FORMAT"] = "parquet"
 os.environ["SPARK_SHUFFLE_PARTITIONS"] = "2"
 os.environ["PII_SALT"] = "sel-de-test-uniquement-0123456789"

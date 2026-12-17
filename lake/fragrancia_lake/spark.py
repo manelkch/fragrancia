@@ -1,4 +1,4 @@
-"""Création de la SparkSession : Delta + accès MinIO (S3A). Les jars sont dans l'image Docker."""
+"""Création de la SparkSession : Delta + accès SILO (S3A). Les jars sont dans l'image Docker."""
 import os
 
 from pyspark.sql import SparkSession

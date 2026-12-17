@@ -1,4 +1,4 @@
-# Image du lake (volet 2) : Spark 3.5 + Delta Lake 3.2 + accès MinIO (S3A) + JDBC PostgreSQL.
+# Image du lake (volet 2) : Spark 3.5 + Delta Lake 3.2 + accès SILO (S3A) + JDBC PostgreSQL.
 # Les jars sont téléchargés une fois à la construction (pas de téléchargement au démarrage).
 # Debian 12 (bookworm) épinglée : python:3.12-slim est passée à Debian 13, qui ne fournit plus Java 17.
 FROM python:3.12-slim-bookworm

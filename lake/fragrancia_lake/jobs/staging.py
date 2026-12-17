@@ -29,7 +29,7 @@ CATALOG_DDL = (
 )
 
 
-# ---- transformations pures (testées sans PostgreSQL ni MinIO) -------------------------------
+# ---- transformations pures (testées sans PostgreSQL ni SILO) -------------------------------
 
 def prep_customers(df: DataFrame, salt: str) -> DataFrame:
     return df.select("id", pseudonymize(F.col("email"), salt).alias("customer_key"), "_ingested_at")

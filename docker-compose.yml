@@ -145,7 +145,7 @@ services:
       - ./backups:/backups
     depends_on: [mongo]
 
-  # ---------------- Volet 2 : data lake (MinIO + Delta + Spark) ----------------
+  # ---------------- Volet 2 : data lake (SILO + Delta + Spark) ----------------
   # Crée les 4 zones du lake (un bucket par zone). Le raw est versionné : un fichier écrasé reste récupérable.
   minio-init:
     image: python:3.12-slim
@@ -174,7 +174,7 @@ services:
             except Exception:
                 time.sleep(2)
         else:
-            raise SystemExit("MinIO injoignable (identifiants du .env corrects ?)")
+            raise SystemExit("SILO injoignable (identifiants du .env corrects ?)")
         for name in ("raw", "staging", "curated", "consumption"):
             if name not in existing:
                 s3.create_bucket(Bucket=name)
@@ -182,8 +182,8 @@ services:
         print("buckets prêts : raw, staging, curated, consumption")
         PY
 
-  # Compte MinIO en lecture seule pour les consommateurs du lake : curated et consumption seulement, jamais raw
-  # (données personnelles). Utilise le client mc de l'image MinIO, puis vérifie les droits et s'arrête.
+  # Compte SILO en lecture seule pour les consommateurs du lake : curated et consumption seulement, jamais raw
+  # (données personnelles). Utilise le client mc de l'image SILO, puis vérifie les droits et s'arrête.
   minio-access:
     image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
     container_name: fragrancia-minio-access
@@ -230,7 +230,7 @@ services:
 
   # Streaming Kafka -> raw -> staging, puis indicateurs live (taux de remplissage, alertes). Tourne en continu.
   # Démarrage :  docker compose --profile lake up -d lake-stream   (après un premier lancement du batch)
-  # Pas d'accès aux bases : il ne lit que Kafka et MinIO (moindre privilège).
+  # Pas d'accès aux bases : il ne lit que Kafka et SILO (moindre privilège).
   lake-stream:
     build: { context: ./lake }
     container_name: fragrancia-lake-stream
@@ -345,14 +345,14 @@ services:
       POSTGRES_USER: dashboard_reader
       POSTGRES_PASSWORD: ${DASHBOARD_DB_PASSWORD:?DASHBOARD_DB_PASSWORD manquant dans .env}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
-      # Onglet Logistique : lit consumption.warehouse_fill_rate_live avec le compte MinIO LECTEUR
+      # Onglet Logistique : lit consumption.warehouse_fill_rate_live avec le compte SILO LECTEUR
       # (curated et consumption seulement, jamais raw ni le compte root : moindre privilège).
       MINIO_ENDPOINT: http://minio:9000
       MINIO_LAKE_READER_USER: ${MINIO_LAKE_READER_USER:?MINIO_LAKE_READER_USER manquant dans .env}
       MINIO_LAKE_READER_PASSWORD: ${MINIO_LAKE_READER_PASSWORD:?MINIO_LAKE_READER_PASSWORD manquant dans .env}
     depends_on:
       postgres: { condition: service_healthy }
-    # Pas de dépendance à MinIO : lake absent = 503 sur /warehouses seulement, /live continue (dégradation douce).
+    # Pas de dépendance à SILO : lake absent = 503 sur /warehouses seulement, /live continue (dégradation douce).
     restart: unless-stopped
 
   # ---------------- Bonus : conseiller parfums (RAG, Google Gemini, offre gratuite) ----------------

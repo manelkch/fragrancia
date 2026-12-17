@@ -21,7 +21,7 @@ des bases, des API et de Kafka.
 |---|---|---|
 | Publier les événements des services | **Outbox** : l'événement est écrit dans la base du service, dans la même transaction que la commande ; un relais le publie dans Kafka | Publier directement après le `COMMIT` : un plantage ou Kafka en panne entre les deux perd l'événement (commande payée invisible à l'écran). CDC Debezium : même garantie, mais un composant lourd de plus à exploiter |
 | Traiter le flux | **Spark Structured Streaming** (micro-lots de 1 à 10 s, fenêtres, watermark, état RocksDB) | Flink : latence plus faible, mais un deuxième moteur à apprendre et à exploiter à côté du Spark du lake. Consommateur Python : pas de fenêtres ni de checkpoint, tout serait à réécrire |
-| Où écrire les résultats | **PostgreSQL, schéma `realtime`** (UPSERT par fenêtre), lu par l'API Dashboard et Grafana | Delta sur MinIO : déjà utilisé par le lake, mais quelques dizaines de secondes de latence mesurées (ADR-007). Un topic Kafka de résultats : l'API devrait maintenir sa propre vue |
+| Où écrire les résultats | **PostgreSQL, schéma `realtime`** (UPSERT par fenêtre), lu par l'API Dashboard et Grafana | Delta sur SILO : déjà utilisé par le lake, mais quelques dizaines de secondes de latence mesurées (ADR-007). Un topic Kafka de résultats : l'API devrait maintenir sa propre vue |
 
 ## Décision
 

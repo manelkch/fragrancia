@@ -5,7 +5,7 @@ ZONES = ("raw", "staging", "curated", "consumption")
 
 
 def lake_root() -> str:
-    """'s3a' = MinIO (un bucket par zone). Un chemin local ne sert qu'aux tests."""
+    """'s3a' = SILO (un bucket par zone). Un chemin local ne sert qu'aux tests."""
     return os.getenv("LAKE_ROOT", "s3a")
 
 
