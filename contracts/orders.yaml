@@ -146,6 +146,41 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /v1/navigation/events:
+    post:
+      summary: Clic de la boutique (produit consulté, ajout au panier, commande terminée), publié dans Kafka
+      description: >
+        Public, comme la consultation du catalogue. L'événement est écrit dans orders.outbox puis publié dans le
+        topic fragrancia.cart-events (format : contracts/events.md). Le prix est lu dans le Catalogue : un prix
+        envoyé par le navigateur est ignoré.
+      operationId: recordNavigationEvent
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_type, session_id]
+              properties:
+                event_type: { type: string, enum: [PRODUCT_VIEWED, CART_ITEM_ADDED, CHECKOUT_COMPLETED] }
+                session_id: { type: string, pattern: "^[A-Za-z0-9-]{8,64}$", description: Une visite de la boutique }
+                product_id: { type: integer, minimum: 1, description: Obligatoire sauf pour CHECKOUT_COMPLETED }
+                quantity: { type: integer, minimum: 1, maximum: 99, default: 1 }
+      responses:
+        "202":
+          description: Événement enregistré, publié dans Kafka par le relais
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  event_id: { type: string }
+        "422":
+          description: Événement invalide (type hors contrat, produit inconnu ou inactif, session mal formée)
+        "503":
+          description: Le Catalogue ne répond pas (prix introuvable)
+
   /health:
     get:
       summary: État du service et de ses dépendances (circuit breakers)

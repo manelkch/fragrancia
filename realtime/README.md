@@ -8,7 +8,8 @@ messages : [contracts/events.md](../contracts/events.md).
 POST /v1/orders ─► Commandes ─┬─► orders.outbox ─┐                        ┌─► realtime.order_metrics ─┐
   (gateway)                   └─► Stock ─► inventory.outbox ─► outbox-relay ─► Kafka ─► realtime (Spark) ─┤─► realtime.stock_velocity  ├─► API /v1/dashboard/live
                                                                        │                  ├─► realtime.cart_sessions   │   Grafana « Temps réel »
-  realtime-simulator (navigation) ────────────────────────────────────┘                  └─► realtime.alerts ─────────┘
+  boutique : POST /v1/navigation/events ─► Commandes ─► orders.outbox ──┤
+  realtime-simulator (navigation de charge) ───────────────────────────┘                  └─► realtime.alerts ─────────┘
 ```
 
 | Élément | Rôle |
@@ -51,7 +52,7 @@ docker compose up -d --build
 Ouvrir Grafana, tableau **Fragrancia - Temps réel** (http://localhost:3000), puis dans un terminal :
 
 ```powershell
-# 1. Trafic normal pendant 10 min : commandes réelles via la gateway + navigation simulée
+# 1. Trafic normal pendant 10 min : commandes réelles via la gateway + navigation simulée (en plus des clics de la boutique)
 docker compose run --rm realtime-simulator traffic --duration 600
 
 # 2. Dans un deuxième terminal, déclencher les alertes une par une :

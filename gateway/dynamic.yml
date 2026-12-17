@@ -47,6 +47,16 @@ http:
       middlewares: [rate-limit]
       service: catalog
 
+    navigation:
+      # Volet 4 : clics de la boutique (produit consulté, ajout au panier, commande terminée), publiés dans Kafka.
+      # Public comme le catalogue (on navigue avant de se connecter). Le service Commandes valide tout et prend le
+      # prix dans le Catalogue ; la limite d'appels par IP empêche d'inonder le topic.
+      rule: "Path(`/v1/navigation/events`)"
+      priority: 100
+      entryPoints: [web]
+      middlewares: [navigation-rate-limit]
+      service: orders
+
     assistant:
       # Bonus : conseiller parfums (RAG). Limite d'appels plus basse : chaque question appelle un LLM payant.
       rule: "PathPrefix(`/v1/assistant`)"
@@ -97,6 +107,13 @@ http:
       # /v1/observability/prometheus/api/v1/query -> /api/v1/query (chemin attendu par Prometheus)
       stripPrefix:
         prefixes: ["/v1/observability/prometheus"]
+
+    navigation-rate-limit:
+      # Par adresse IP : 5 clics par seconde en moyenne, pointes jusqu'à 20 (un humain clique bien moins vite).
+      rateLimit:
+        average: 5
+        period: 1s
+        burst: 20
 
     assistant-rate-limit:
       # Par adresse IP : 20 questions par minute au plus (coût et quota du fournisseur du LLM).

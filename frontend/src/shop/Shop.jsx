@@ -15,6 +15,8 @@ const PRODUCTS = `
 `
 
 const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `cmd-${Date.now()}-${Math.random()}`)
+// Une visite = une session de navigation (volet 4). Lettres, chiffres et tirets seulement (règle de l'API).
+const newSession = () => `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
 export default function Shop({ user, onLogin, onLogout, onLeave }) {
   const [search, setSearch] = useState('')
@@ -27,6 +29,22 @@ export default function Shop({ user, onLogin, onLogout, onLeave }) {
   const [myOrders, setMyOrders] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sessionId, setSessionId] = useState(newSession)
+  const [opened, setOpened] = useState(null) // produit dont on affiche le détail
+
+  // Clics envoyés au service Commandes, qui les publie dans Kafka (topic cart-events) : Spark en déduit les paniers
+  // abandonnés. Le suivi ne doit jamais gêner l'achat : une erreur ici est ignorée.
+  function track(eventType, product, quantity) {
+    const body = { event_type: eventType, session_id: sessionId }
+    if (product) Object.assign(body, { product_id: product.productId, quantity })
+    api.post('/v1/navigation/events', body).catch(() => {})
+  }
+
+  function view(product) {
+    const open = opened !== product.productId
+    setOpened(open ? product.productId : null)
+    if (open) track('PRODUCT_VIEWED', product, 1)
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -44,10 +62,12 @@ export default function Shop({ user, onLogin, onLogout, onLeave }) {
 
   function add(product) {
     setResult(null)
+    track('CART_ITEM_ADDED', product, 1)
     setCart((c) => ({ ...c, [product.productId]: { product, quantity: (c[product.productId]?.quantity ?? 0) + 1 } }))
   }
 
   function change(productId, delta) {
+    if (delta > 0) track('CART_ITEM_ADDED', cart[productId]?.product, delta)
     setCart((c) => {
       const quantity = (c[productId]?.quantity ?? 0) + delta
       const next = { ...c }
@@ -65,7 +85,11 @@ export default function Shop({ user, onLogin, onLogout, onLeave }) {
       // Pas de customer_id : le service Commandes le déduit du jeton du client.
       const order = await api.post('/v1/orders', { items }, { 'Idempotency-Key': orderKey })
       setResult(order)
-      if (order.status === 'PAID') setCart({})
+      if (order.status === 'PAID') {
+        setCart({})
+        track('CHECKOUT_COMPLETED') // panier transformé en commande : la session n'est pas abandonnée
+        setSessionId(newSession()) // la visite suivante repart de zéro
+      }
       setOrderKey(newKey()) // commande traitée : la prochaine aura une nouvelle clé
       loadMyOrders()
     } catch (err) {
@@ -118,9 +142,17 @@ export default function Shop({ user, onLogin, onLogout, onLeave }) {
               <div className="pgrid">
                 {products.map((p) => (
                   <div key={p.productId} className="prod">
-                    <h3>{p.name}</h3>
+                    <h3>
+                      <button type="button" onClick={() => view(p)} aria-expanded={opened === p.productId}
+                              title="Voir toutes les notes"
+                              style={{ all: 'unset', cursor: 'pointer' }}>{p.name}</button>
+                    </h3>
                     <div className="c">{p.brand ? `${p.brand} · ` : ''}{p.category}</div>
-                    {p.accords?.length > 0 && <div className="c">{p.accords.slice(0, 3).join(', ')}</div>}
+                    {p.accords?.length > 0 && (
+                      <div className="c">
+                        {(opened === p.productId ? p.accords : p.accords.slice(0, 3)).join(', ')}
+                      </div>
+                    )}
                     <div className="pr">
                       <span className="mono"><b>{euros(p.priceCents)}</b></span>
                       <button className="btn sm pri" onClick={() => add(p)}>Ajouter</button>

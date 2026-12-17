@@ -63,8 +63,12 @@ Publié par **Stock** (réservations, remises en stock, corrections) et lu par l
 
 ## Topic `fragrancia.cart-events` (clé = `session_id`)
 
-Navigation sur le site. Aucun écran ne l'émet encore : le simulateur (`realtime-simulator`) la produit pour l'alerte
-« panier abandonné » (ADR-009).
+Navigation sur le site, pour l'alerte « panier abandonné » (ADR-009). Deux producteurs, même format :
+- **la boutique** : chaque clic (fiche produit ouverte, ajout au panier, commande payée) appelle
+  `POST /v1/navigation/events` ; le service Commandes prend le prix dans le Catalogue et écrit l'événement dans
+  `orders.outbox`, publié ensuite par le relais ;
+- **le simulateur** (`realtime-simulator`) : génère beaucoup de visites d'un coup pour les tests de charge et les
+  démonstrations d'alertes.
 
 | Champ | Type | Règle |
 |---|---|---|

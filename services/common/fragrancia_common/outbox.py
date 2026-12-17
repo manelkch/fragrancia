@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 
 ORDER_TOPIC = "fragrancia.order-events"
 STOCK_TOPIC = "fragrancia.stock-events"
+CART_TOPIC = "fragrancia.cart-events"     # navigation de la boutique (clé = session_id)
 _SCHEMAS = {"orders", "inventory"}
 
 

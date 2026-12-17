@@ -37,8 +37,11 @@ des bases, des API et de Kafka.
    `event_id` (`dropDuplicatesWithinWatermark`). Le checkpoint rejoue le dernier lot avec le même `batch_id` et le
    même état. Le sink écrit par UPSERT, en une transaction par lot. Un lot rejoué réécrit donc les mêmes valeurs,
    et l'identifiant d'alerte, calculé, empêche les doublons.
-4. **Navigation simulée.** Les événements de panier, nécessaires à l'alerte « panier abandonné », sont produits par
-   le simulateur, car aucun écran ne les émet encore. Les commandes, elles, passent par la vraie API.
+4. **Navigation réelle, et simulée pour la charge.** Les événements de panier, nécessaires à l'alerte « panier
+   abandonné », viennent de la boutique : chaque clic appelle `POST /v1/navigation/events` (service Commandes), qui
+   prend le prix dans le Catalogue (jamais celui du navigateur) et passe par la même outbox que les commandes. La
+   route est publique comme le catalogue, avec sa propre limite d'appels à la gateway. Le simulateur produit le
+   même format pour générer du volume en démonstration.
 
 ## Mesures (poste de démo : PC portable, toute la plateforme dans Docker, 9 décembre 2026)
 
