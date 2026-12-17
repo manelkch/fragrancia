@@ -8,3 +8,5 @@ __pycache__/
 # Sauvegardes (volet 1) : contiennent des données personnelles, jamais dans Git
 backups/
 .assistant-index/
+
+.vscode/
