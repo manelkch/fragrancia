@@ -3,6 +3,26 @@
 [![Tests volet 3](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/manelkch/fragrancia/actions/workflows/tests.yml)
 [![Tests volets 1, 2 et 4](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/manelkch/fragrancia/actions/workflows/ci.yml)
 
+## Contexte
+
+Fragrancia est une marketplace de parfums (flacons neufs, testeurs, coffrets, décants) vendus par des vendeurs tiers. La plateforme data est découpée en quatre volets, présentés ci-dessous dans l'ordre : 1) stockage des données (SQL et NoSQL), 2) data lake, 3) microservices et API, 4) traitement temps réel. Le démarrage de l'ensemble se trouve dans la section du volet 3.
+
+## Volet 1 : stockage des données
+
+Contraintes, index, commandes partitionnées par mois, un rôle PostgreSQL par service, sauvegardes testées.
+Tout est décrit, avec les commandes de démo, dans [`docs/volet1/README.md`](docs/volet1/README.md).
+Nécessite `ORDERS_DB_PASSWORD`, `PAYMENTS_DB_PASSWORD`, `INVENTORY_DB_PASSWORD` et `AUTH_DB_PASSWORD` dans `.env`.
+
+## Volet 2 : data lake (SILO + Delta + Spark)
+
+> **SILO** (image `pgsty/silo`) a remplacé l'image MinIO : même API S3, même console et même client `mc`, donc aucun changement de code. Les noms techniques hérités de MinIO sont gardés (service `minio`, variables `MINIO_*`, dossier `lake/minio/`) pour ne pas casser les `.env` existants.
+
+Zones `raw → staging → curated → consumption` sur SILO. Mode d'emploi : [`lake/README.md`](lake/README.md) ·
+architecture : [`docs/lake/architecture.md`](docs/lake/architecture.md) · choix : [ADR-006](docs/adr/ADR-006-lakehouse-minio-delta-spark.md).
+Nécessite `LAKE_DB_PASSWORD` et `PII_SALT` dans `.env`. Lancer le pipeline :
+`docker compose --profile lake run --rm lake-batch`. Streaming Kafka → lake : `docker compose --profile lake up -d lake-stream`
+(contrat des événements : [`contracts/events.md`](contracts/events.md), [ADR-007](docs/adr/ADR-007-streaming-kafka-lake.md)).
+
 ## Volet 3 : microservices et API
 
 ### Tout démarrer (Docker)
@@ -88,22 +108,6 @@ déduit de son jeton) et ne lit que ses commandes (celle d'un autre : 403, refus
 suffit pas (matrice des droits des consignes) ; chaque refus est écrit dans les logs. Commandes appelle Stock,
 Paiement et Catalogue avec le compte technique `svc-orders@fragrancia.test` (rôle `service_account`).
 Documentation interactive d'un service lancé : `http://localhost:<port>/docs`.
-
-## Volet 1 : stockage des données
-
-Contraintes, index, commandes partitionnées par mois, un rôle PostgreSQL par service, sauvegardes testées.
-Tout est décrit, avec les commandes de démo, dans [`docs/volet1/README.md`](docs/volet1/README.md).
-Nécessite `ORDERS_DB_PASSWORD`, `PAYMENTS_DB_PASSWORD`, `INVENTORY_DB_PASSWORD` et `AUTH_DB_PASSWORD` dans `.env`.
-
-## Volet 2 : data lake (SILO + Delta + Spark)
-
-> **SILO** (image `pgsty/silo`) a remplacé l'image MinIO : même API S3, même console et même client `mc`, donc aucun changement de code. Les noms techniques hérités de MinIO sont gardés (service `minio`, variables `MINIO_*`, dossier `lake/minio/`) pour ne pas casser les `.env` existants.
-
-Zones `raw → staging → curated → consumption` sur SILO. Mode d'emploi : [`lake/README.md`](lake/README.md) ·
-architecture : [`docs/lake/architecture.md`](docs/lake/architecture.md) · choix : [ADR-006](docs/adr/ADR-006-lakehouse-minio-delta-spark.md).
-Nécessite `LAKE_DB_PASSWORD` et `PII_SALT` dans `.env`. Lancer le pipeline :
-`docker compose --profile lake run --rm lake-batch`. Streaming Kafka → lake : `docker compose --profile lake up -d lake-stream`
-(contrat des événements : [`contracts/events.md`](contracts/events.md), [ADR-007](docs/adr/ADR-007-streaming-kafka-lake.md)).
 
 ## Volet 4 : traitement temps réel (Kafka + Spark Structured Streaming)
 
