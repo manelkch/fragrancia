@@ -5,7 +5,9 @@ Pourquoi c'est « exactly-once » côté base (ADR-009) :
     MÊME batch_id et produit les MÊMES lignes (l'état des fenêtres est lui aussi dans le checkpoint) ;
   * chaque ligne est écrite par UPSERT sur sa clé (fenêtre, produit, session, alerte) avec la valeur complète
     de l'agrégat : réécrire un lot donne le même résultat que l'écrire une fois ;
-  * tout le lot (agrégats + alertes + journal) est validé dans une seule transaction : jamais à moitié.
+  * tout le lot (agrégats + alertes + journal) est validé dans une seule transaction : jamais à moitié ;
+  * chaque flux a SA connexion : Spark exécute les flux en parallèle, et sur une connexion partagée la transaction
+    d'un flux s'imbriquerait dans celle d'un autre (erreur, ou lot perdu si l'autre flux annule la sienne).
 """
 from __future__ import annotations
 
@@ -23,26 +25,27 @@ class Sink:
     def __init__(self, settings: Settings, connect=None):
         self.settings = settings
         self._connect = connect or (lambda: psycopg.connect(**settings.pg_dsn(), autocommit=False))
-        self._conn = None
+        self._conns: dict[str, psycopg.Connection] = {}   # une connexion par flux (stock, orders, carts, rejects)
 
-    def conn(self):
-        if self._conn is None or self._conn.closed:
+    def conn(self, query: str):
+        conn = self._conns.get(query)
+        if conn is None or conn.closed:
             last = None
             for _ in range(30):  # PostgreSQL peut démarrer après le job
                 try:
-                    self._conn = self._connect()
+                    conn = self._conns[query] = self._connect()
                     break
                 except psycopg.OperationalError as exc:
                     last = exc
                     time.sleep(2)
             else:
                 raise RuntimeError(f"PostgreSQL injoignable : {last}")
-        return self._conn
+        return conn
 
     def write(self, query: str, batch_id: int, writer, max_event_time: datetime | None, rows: int) -> None:
         """Exécute writer(cur) puis journalise le lot, dans une seule transaction. Reconnecte une fois si besoin."""
         for attempt in (1, 2):
-            conn = self.conn()
+            conn = self.conn(query)
             try:
                 with conn.transaction(), conn.cursor() as cur:
                     writer(cur)
@@ -54,7 +57,7 @@ class Sink:
                         (query, batch_id, rows, max_event_time))
                 return
             except psycopg.OperationalError:
-                self._conn = None
+                self._conns.pop(query, None)
                 if attempt == 2:
                     raise
 
